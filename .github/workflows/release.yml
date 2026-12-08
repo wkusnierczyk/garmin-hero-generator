@@ -1,0 +1,142 @@
+# A `v*` tag push builds the wheel and the sdist, after the same checks as CI,
+# and attaches them to a *draft* GitHub release. Publishing that draft publishes
+# the very same files to PyPI. The notes are written by hand, in the release
+# PR's description, and put on the draft when it is published:
+#
+#   git tag -a vX.Y.Z -m 'Release X.Y.Z' && git push origin vX.Y.Z
+#   # once the workflow has run: `gh release view vX.Y.Z` shows the draft
+#   gh release edit vX.Y.Z --title 'vX.Y.Z <summary>' --notes-file notes.md --draft=false
+#
+# A draft, so that publishing (on GitHub and on PyPI, which cannot take a
+# version back) stays a decision taken with the notes in hand.
+#
+# Three jobs, so that no token with write access shares a job with code fetched
+# from PyPI: `build` installs and runs everything read-only, `release` only
+# attaches what it built, and `pypi` only uploads what the release carries, by
+# trusted publishing from the `pypi` environment (which admits `v*` tags only).
+# Every action is pinned to a commit SHA, because a tag like v7 is a mutable
+# pointer.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      # LFS: the layouts' images go into the wheel; without it they are pointer files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.12"
+
+      # A tag is a name someone typed; nothing about `git tag` reads pyproject.toml,
+      # and the built files are named after pyproject.toml's version.
+      - name: Check the tag against pyproject.toml
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml's version $version"
+            exit 1
+          fi
+
+      - name: Install
+        run: pip install -e ".[test,register]"
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Test
+        run: pytest
+
+      - name: Check the layouts
+        run: ghg check
+
+      - name: Build
+        run: python -m build
+
+      # The installed wheel, not the checkout: its layouts must be images, not
+      # pointers, and their previews up to date.
+      - name: Smoke-test the built wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/fresh"
+          "$RUNNER_TEMP/fresh/bin/pip" install dist/*.whl
+          "$RUNNER_TEMP/fresh/bin/ghg" --version
+          "$RUNNER_TEMP/fresh/bin/ghg" check
+          "$RUNNER_TEMP/fresh/bin/ghg" list --preview --no-open --out "$RUNNER_TEMP/gallery"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: dist
+          path: dist
+
+      # Refuse rather than add a second draft for the same tag on a re-run: gh
+      # would then pick either one. Deleting an unwanted draft is the owner's call.
+      # GH_REPO, because this job does not check the repository out, and gh does
+      # not read GITHUB_REPOSITORY.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::a release already exists for $GITHUB_REF_NAME; delete it if it is an unwanted draft, then re-run"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "$GITHUB_REF_NAME"
+
+  pypi:
+    name: publish to PyPI
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/garmin-hero-generator/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Exactly the files the tag built and the release carries: one wheel and
+      # one sdist, named after the tag's version.
+      - name: Download the release's files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --dir dist --pattern '*.whl' --pattern '*.tar.gz'
+          version="${TAG#v}"
+          ls dist
+          test "$(ls dist | wc -l)" -eq 2
+          test -f "dist/garmin_hero_generator-$version-py3-none-any.whl"
+          test -f "dist/garmin_hero_generator-$version.tar.gz"
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
