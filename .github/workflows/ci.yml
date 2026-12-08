@@ -36,3 +36,6 @@ jobs:
           /tmp/fresh/bin/ghg --version
           /tmp/fresh/bin/ghg devices
           /tmp/fresh/bin/ghg list
+          /tmp/fresh/bin/python tests/make_faces.py faces 4
+          /tmp/fresh/bin/ghg generate --layout 4b-white --faces faces/*.png -o hero.png
+          /tmp/fresh/bin/python -c "from PIL import Image; assert Image.open('hero.png').size == (1440, 720)"

@@ -26,7 +26,20 @@ ghg list           # the layouts: id, watches, device, description (--watches N,
 ghg show 4b-white  # one layout's slots, left to right, with their relative sizes
 ```
 
-`--layouts DIR` points `list` and `show` at a directory of layouts other than the installed ones.
+Fill a layout with a face's frames, one per slot, left to right:
+
+```bash
+ghg generate --layout 4b-white \
+    --faces timeline.png distribution.png zones.png always-on.png \
+    -o store/lite/graphics/HeartrateTimeHero.png
+```
+
+A face is a screen capture at the display's size (416x416 for the epix Pro) or a full watch
+render (646x887); only the display's disc is used. `--size` sets the output, 1440x720 by default
+(the size the store requires; `900x450` for a README banner), always 2:1. An existing output is
+overwritten only with `--force`.
+
+`--layouts DIR` points `list`, `show` and `generate` at a directory of layouts other than the installed ones.
 
 ## Licence
 

@@ -6,8 +6,11 @@ import argparse
 import sys
 
 from . import __version__
-from .devices import load_devices
+from pathlib import Path
+
+from .devices import get_device, load_devices
 from .errors import GhgError
+from .fill import compose, load_face, parse_size
 from .layouts import find_layouts, get_layout
 
 
@@ -77,7 +80,35 @@ def add_show(subparsers) -> None:
     parser.set_defaults(func=cmd_show)
 
 
-COMMANDS: list = [add_devices, add_list, add_show]
+def cmd_generate(args: argparse.Namespace) -> int:
+    out = Path(args.output)
+    if not out.parent.is_dir():
+        raise GhgError(f"the output's directory {out.parent} does not exist")
+    if out.exists() and not args.force:
+        raise GhgError(f"{out} exists; pass --force to overwrite it")
+    size = parse_size(args.size)
+    layout = get_layout(args.layout, args.layouts)
+    device = get_device(layout.device)
+    faces = [load_face(Path(path), device) for path in args.faces]
+    compose(layout, faces, size).save(out)
+    print(out)
+    return 0
+
+
+def add_generate(subparsers) -> None:
+    parser = subparsers.add_parser("generate", help="fill a layout with faces")
+    parser.add_argument("--layout", required=True, metavar="ID", help="the layout's id")
+    parser.add_argument(
+        "--faces", required=True, nargs="+", metavar="IMAGE", help="one face per slot, in order"
+    )
+    parser.add_argument("-o", "--output", default="hero.png", metavar="PATH")
+    parser.add_argument("--size", default="1440x720", metavar="WxH", help="2:1 (1440x720)")
+    parser.add_argument("--force", action="store_true", help="overwrite an existing output")
+    _layouts_option(parser)
+    parser.set_defaults(func=cmd_generate)
+
+
+COMMANDS: list = [add_devices, add_list, add_show, add_generate]
 
 
 def build_parser() -> argparse.ArgumentParser:
