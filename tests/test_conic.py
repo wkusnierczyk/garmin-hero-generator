@@ -1,6 +1,6 @@
 import numpy as np
 
-from garmin_hero_generator.conic import ellipse, fit_conic, residuals, robust_fit
+from garmin_hero_generator.conic import ellipse, fit_conic, from_ellipse, residuals, robust_fit
 
 
 def ellipse_points(centre, a, b, theta_deg, n=360):
@@ -48,3 +48,11 @@ def test_not_an_ellipse():
     t = np.linspace(-2, 2, 50)
     hyperbola = np.r_[np.c_[np.cosh(t), np.sinh(t)], np.c_[-np.cosh(t), np.sinh(t)]] * 50 + 300
     assert ellipse(fit_conic(hyperbola)) is None
+
+
+def test_from_ellipse_roundtrip():
+    C = from_ellipse(np.array([400.0, 300.0]), 120, 80, np.radians(25))
+    pts = ellipse_points((400, 300), 120, 80, 25)
+    assert np.all(residuals(C, pts) < 1e-9)
+    centre, a, b, _ = ellipse(C)
+    assert np.allclose(centre, (400, 300)) and abs(a - 120) < 1e-9 and abs(b - 80) < 1e-9

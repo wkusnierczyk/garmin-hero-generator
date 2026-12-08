@@ -46,6 +46,18 @@ def robust_fit(points: np.ndarray, tol: float = 1.5, rounds: int = 4):
     return conic, keep
 
 
+def from_ellipse(centre, a: float, b: float, theta: float) -> np.ndarray:
+    """The conic of the ellipse with this centre, semi-axes a and b, and axis a at theta radians."""
+    rotation = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]])
+    m = rotation @ np.diag([1 / a**2, 1 / b**2]) @ rotation.T
+    c = np.asarray(centre, float)
+    conic = np.zeros((3, 3))
+    conic[:2, :2] = m
+    conic[:2, 2] = conic[2, :2] = -m @ c
+    conic[2, 2] = c @ m @ c - 1
+    return conic
+
+
 def ellipse(conic: np.ndarray):
     """The conic as an ellipse: (centre, a, b, theta), a ≥ b the semi-axes and theta the angle of
     axis a in radians (y down, clockwise on screen). None when the conic is not a real ellipse."""
