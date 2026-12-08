@@ -160,8 +160,15 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
-          run=$(gh run list --workflow release.yml --event push --commit "$sha" --status success \
-            --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          # The run whose `build` job passed, not the run's overall result: a later
+          # re-run of `release` (refused, since the draft exists) turns that to failure.
+          run=""
+          for id in $(gh run list --workflow release.yml --event push --commit "$sha" \
+              --limit 20 --json databaseId --jq '.[].databaseId'); do
+            built=$(gh run view "$id" --json jobs \
+              --jq '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length')
+            if [ "$built" = 1 ]; then run=$id; break; fi
+          done
           if [ -z "$run" ]; then
             echo "::error::no successful tag build of $TAG ($sha)"
             exit 1
