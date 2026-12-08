@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "garmin-hero-generator"
+version = "0.1.0"
+description = "Store hero images for Garmin watch faces: model-drawn layouts with blank screens, filled with a face's own frames"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Waclaw Kusnierczyk"}]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
+dependencies = ["Pillow>=10.1", "numpy>=1.24"]
+
+[project.optional-dependencies]
+register = ["opencv-python-headless>=4.8"]
+test = ["pytest>=7", "build>=1", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/wkusnierczyk/garmin-hero-generator"
+
+[project.scripts]
+garmin-hero-generator = "garmin_hero_generator.cli:main"
+ghg = "garmin_hero_generator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+garmin_hero_generator = ["data/**/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
