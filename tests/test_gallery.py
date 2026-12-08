@@ -94,6 +94,38 @@ def test_conflict_on_a_later_layout_writes_nothing(root, tmp_path):
     assert not (out / "2x-black").exists()
 
 
+def test_index_in_the_way_writes_nothing(root, tmp_path):
+    out = tmp_path / "site"
+    (out / "index.html").mkdir(parents=True)
+    with pytest.raises(GhgError, match="index.html"):
+        write_gallery(layouts(root), out)
+    assert not (out / "4x-white").exists()
+
+
+def test_unreadable_parent_is_an_error(root, tmp_path):
+    found = layouts(root)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        with pytest.raises(GhgError):
+            write_gallery(found, locked / "site")
+    finally:
+        locked.chmod(0o755)
+
+
+def test_parser_does_not_need_a_temp_dir(monkeypatch):
+    import tempfile
+
+    from garmin_hero_generator.cli import build_parser
+
+    def no_temp():
+        raise FileNotFoundError("no usable temporary directory")
+
+    monkeypatch.setattr(tempfile, "gettempdir", no_temp)
+    build_parser()
+
+
 def test_id_is_quoted_in_links(root, tmp_path):
     (root / "4x-white").rename(root / "a b#c")
     json_path = root / "a b#c" / "layout.json"

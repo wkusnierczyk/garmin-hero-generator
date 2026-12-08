@@ -30,7 +30,12 @@ code { font-size: 0.9rem; }
 
 
 def default_out() -> Path:
-    return Path(tempfile.gettempdir()) / "ghg-gallery"
+    try:
+        return Path(tempfile.gettempdir()) / "ghg-gallery"
+    except OSError as error:
+        raise GhgError(
+            f"no temporary directory for the gallery ({error}); give --out DIR"
+        ) from error
 
 
 def _check(layout: Layout) -> None:
@@ -114,24 +119,26 @@ def _page(layouts: list[Layout]) -> str:
 
 def write_gallery(layouts: list[Layout], out: Path) -> Path:
     """Write ``out/index.html`` and each layout's two images under ``out/<id>/``."""
-    for layout in layouts:
-        _check(layout)
-    if out.exists() and not out.is_dir():
-        raise GhgError(f"{out} is not a directory")
-    _guard(out, layouts)
-    for layout in layouts:
-        target = out / layout.id
-        blocked = [target] + [target / name for name in ("layout.png", "preview.png")]
-        if target.exists() and not target.is_dir() or any(p.is_dir() for p in blocked[1:]):
-            raise GhgError(f"{target} is in the way of the gallery's copy of {layout.id}")
     try:
+        for layout in layouts:
+            _check(layout)
+        if out.exists() and not out.is_dir():
+            raise GhgError(f"{out} is not a directory")
+        _guard(out, layouts)
+        page = out / "index.html"
+        if page.is_dir() or any(layout.id == page.name for layout in layouts):
+            raise GhgError(f"{page} is in the way of the gallery's page")
+        for layout in layouts:
+            target = out / layout.id
+            images = [target / name for name in ("layout.png", "preview.png")]
+            if target.exists() and not target.is_dir() or any(p.is_dir() for p in images):
+                raise GhgError(f"{target} is in the way of the gallery's copy of {layout.id}")
         for layout in layouts:
             target = out / layout.id
             target.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(layout.image_path, target / "layout.png")
             shutil.copyfile(layout.preview_path, target / "preview.png")
         out.mkdir(parents=True, exist_ok=True)
-        page = out / "index.html"
         page.write_text(_page(layouts), encoding="utf-8")
     except OSError as error:
         raise GhgError(f"could not write the gallery to {out}: {error}") from error

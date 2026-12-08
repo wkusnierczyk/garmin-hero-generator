@@ -83,7 +83,9 @@ def add_list(subparsers) -> None:
         help="write a gallery page of the layouts and open it in the browser",
     )
     parser.add_argument(
-        "--out", metavar="DIR", help=f"where --preview writes the page (default {default_out()})"
+        "--out",
+        metavar="DIR",
+        help="where --preview writes the page (default: ghg-gallery in the temporary directory)",
     )
     parser.add_argument("--no-open", action="store_true", help="with --preview: do not open it")
     _layouts_option(parser)
