@@ -201,3 +201,83 @@ def test_mask_centred(make_layout, tmp_path):
 def test_size_limits(text):
     with pytest.raises(GhgError):
         parse_size(text)
+
+
+# --- second Codex round on 8537842
+def _render(surround, display=(0, 0, 0)):
+    image = Image.new("RGB", DEVICE.render_size, surround)
+    (cx, cy), r = DEVICE.display_centre, DEVICE.display_radius + 1.5  # the whole display, no more
+    from PIL import ImageDraw
+
+    ImageDraw.Draw(image).ellipse([cx - r, cy - r, cx + r, cy + r], fill=display)
+    return image
+
+
+@pytest.mark.parametrize("side", [100, 300])
+def test_no_hardware_bleed(make_layout, tmp_path, side):
+    corners = [[300, 100], [300 + side, 100], [300 + side, 100 + side], [300, 100 + side]]
+    layout = load_layout(make_layout("b", [corners], size=(1000, 500)))
+    out = []
+    for colour in ("red", "lime"):
+        _render(colour).save(tmp_path / f"{colour}.png")
+        face = load_face(tmp_path / f"{colour}.png", DEVICE)
+        out.append(np.asarray(compose(layout, [face], (1000, 500))).astype(int))
+    assert np.abs(out[0] - out[1]).max() <= 1
+
+
+def test_16_bit_transparency(tmp_path):
+    grey = np.full((416, 416), 30000, np.uint16)
+    grey[:, :208] = 65535  # the left half is the transparent value
+    Image.fromarray(grey).save(tmp_path / "t16.png", transparency=65535)
+    face = load_face(tmp_path / "t16.png", DEVICE)
+    assert face.image.getpixel((100, 208)) == (0, 0, 0)
+    assert face.image.getpixel((300, 208))[0] == round(30000 / 257)
+
+
+def test_output_read_only_format(tmp_path, capsys):
+    assert _generate(tmp_path, tmp_path / "hero.psd") == 1
+    assert "hero.psd" in capsys.readouterr().err
+
+
+def test_preview_write_failure(make_layout, capsys):
+    good = make_layout("good", [LEFT])
+    write_preview(load_layout(good))
+    stuck = make_layout("stuck", [LEFT])
+    (stuck / "preview.png").mkdir()
+    assert main(["check", "--layouts", str(good.parent), "--write-previews"]) == 1
+    out = capsys.readouterr().out
+    assert "stuck: " in out and "preview" in out and "good: ok" in out
+
+
+def test_overlap_at_pixel_centres(make_layout):
+    a = [[100, 100], [300, 100], [300, 300], [100, 300]]
+    b = [[300.5, 100], [500.5, 100], [500.5, 300], [300.5, 300]]
+    directory = make_layout("q", [a, b])
+    write_preview(load_layout(directory))
+    assert not any("overlap" in p for p in check_layout(load_layout(directory)))
+
+
+def _blocks():
+    """Eight flat colours in blocks: exact in a palette, and nothing like black."""
+    colours = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0),
+               (0, 255, 255), (255, 0, 255), (255, 255, 255), (128, 64, 32)]  # fmt: skip
+    image = Image.new("RGB", (416, 416))
+    for k, colour in enumerate(colours):
+        image.paste(colour, (52 * k, 0, 52 * (k + 1), 416))
+    return image
+
+
+def test_face_modes_keep_the_face(tmp_path):
+    rgb = _blocks()
+    ramp = Image.fromarray(np.tile(np.arange(416, dtype=np.uint16) * 157, (416, 1)))
+    cases = {
+        "P": (rgb.convert("P", palette=Image.Palette.ADAPTIVE, colors=8), rgb),
+        "RGBA": (rgb.convert("RGBA"), rgb),
+        "I;16": (ramp, Image.fromarray((np.asarray(ramp) / 257).round().astype(np.uint8))),
+    }
+    for name, (image, expected) in cases.items():
+        path = tmp_path / f"{name.replace(';', '')}.png"
+        image.save(path)
+        loaded = np.asarray(load_face(path, DEVICE).image).astype(int)
+        want = np.asarray(expected.convert("RGB")).astype(int)
+        assert np.abs(loaded - want).max() <= 1, name

@@ -27,10 +27,15 @@ class Face:
 def _flatten(image: Image.Image) -> Image.Image:
     """Any mode to RGB, transparency over black; 16-bit and integer greys scaled to 8 bits."""
     if image.mode in ("I", "F") or image.mode.startswith("I;16"):
-        grey = np.asarray(image, dtype=np.float64)
-        if image.mode.startswith("I;16") or grey.max() > 255:
-            grey = grey / 257
-        image = Image.fromarray(np.clip(np.rint(grey), 0, 255).astype(np.uint8))
+        raw = np.asarray(image, dtype=np.float64)
+        grey = raw / 257 if image.mode.startswith("I;16") or raw.max() > 255 else raw
+        grey = Image.fromarray(np.clip(np.rint(grey), 0, 255).astype(np.uint8))
+        transparent = image.info.get("transparency")
+        if isinstance(transparent, (int, float)):  # PNG's tRNS: one sample value is see-through
+            alpha = Image.fromarray(np.where(raw == transparent, 0, 255).astype(np.uint8))
+            image = Image.merge("LA", [grey, alpha])
+        else:
+            image = grey
     if image.mode == "La":  # premultiplied alpha: undo it before flattening
         grey, alpha = (np.asarray(band, dtype=np.float64) for band in image.split())
         straight = np.where(alpha > 0, grey * 255 / np.maximum(alpha, 1), 0)
@@ -62,19 +67,33 @@ def load_face(path: Path, device: Device) -> Face:
         raise GhgError(f"face {path} is not an image this tool can read") from None
 
 
-def _mask(size: tuple[int, int], square) -> Image.Image:
-    """The display's disc, inset, in the face's pixels: the share of 4x4 samples per pixel
-    (at their centres, in continuous coordinates) inside it, then softened."""
+def _coverage(size: tuple[int, int], square, inset: float) -> np.ndarray:
+    """The share of each pixel inside the display's disc, less ``inset``: 4x4 samples per pixel
+    at their centres, in continuous coordinates."""
     (x0, y0), (x1, _), _, _ = square
     cx, cy = (x0 + x1) / 2, y0 + (x1 - x0) / 2
-    r = (x1 - x0) / 2 - INSET
+    r = (x1 - x0) / 2 - inset
     w, h = size
     xs = (np.arange(4 * w) + 0.5) / 4 - cx
     ys = (np.arange(4 * h) + 0.5) / 4 - cy
     inside = (xs[None, :] ** 2 + ys[:, None] ** 2) < r * r
-    share = inside.reshape(h, 4, w, 4).mean(axis=(1, 3))
+    return inside.reshape(h, 4, w, 4).mean(axis=(1, 3))
+
+
+def _mask(size: tuple[int, int], square) -> Image.Image:
+    """Where the face shows: the display's disc inset by ``INSET``, softened."""
+    share = _coverage(size, square, INSET)
     mask = Image.fromarray(np.rint(share * 255).astype(np.uint8))
     return mask.filter(ImageFilter.GaussianBlur(1))
+
+
+def _display_only(image: Image.Image, square) -> Image.Image:
+    """The face with everything outside the display transparent, premultiplied ("RGBa"), so
+    resampling never pulls the watch's hardware into the screen's edge."""
+    alpha = Image.fromarray(np.rint(_coverage(image.size, square, 0) * 255).astype(np.uint8))
+    rgba = image.convert("RGBA")
+    rgba.putalpha(alpha)
+    return rgba.convert("RGBa")
 
 
 def _longest_side(corners) -> float:
@@ -91,7 +110,7 @@ def compose(
         )
     base = open_layout_image(layout)
     for face, slot in zip(faces, layout.slots):
-        image, square = face.image, face.square
+        image, square = _display_only(face.image, face.square), face.square
         mask = _mask(image.size, square)
         side = square[1][0] - square[0][0]
         longest = _longest_side(slot.corners)
@@ -105,6 +124,7 @@ def compose(
         coeffs = pillow_coeffs(homography(square, slot.corners))
         warp = Image.Transform.PERSPECTIVE
         warped = image.transform(base.size, warp, coeffs, Image.Resampling.BICUBIC)
+        warped = warped.convert("RGBA").convert("RGB")  # unpremultiplied: the display's colours
         warped_mask = mask.transform(base.size, warp, coeffs, Image.Resampling.BILINEAR)
         base = Image.composite(warped, base, warped_mask)
     if base.size != tuple(size):

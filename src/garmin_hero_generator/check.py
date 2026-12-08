@@ -5,7 +5,7 @@ from __future__ import annotations
 from itertools import pairwise
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from .devices import get_device
 from .errors import GhgError
@@ -27,7 +27,11 @@ def render_preview(layout: Layout) -> Image.Image:
 
 
 def write_preview(layout: Layout) -> None:
-    render_preview(layout).save(layout.preview_path)
+    preview = render_preview(layout)
+    try:
+        preview.save(layout.preview_path)
+    except (OSError, ValueError) as error:
+        raise GhgError(f"cannot write {layout.preview_path} ({error})") from None
 
 
 def _discs(layout: Layout) -> tuple[list[np.ndarray], list[float]]:
@@ -41,10 +45,21 @@ def _discs(layout: Layout) -> tuple[list[np.ndarray], list[float]]:
     return [apply(m, circle) for m in maps], [float(apply(m, [(w / 2, h / 2)])[0, 0]) for m in maps]
 
 
-def _raster(points: np.ndarray, size: tuple[int, int]) -> np.ndarray:
-    mask = Image.new("L", size, 0)
-    ImageDraw.Draw(mask).polygon([tuple(p) for p in points], fill=255)
-    return np.asarray(mask) > 0
+def _inside(layout: Layout) -> list[np.ndarray]:
+    """For each slot, the layout's pixels whose centres fall inside its display disc: each
+    centre is mapped back into the display through the slot's homography."""
+    device = get_device(layout.device)
+    w, h = device.display_size
+    square = device.source_square(device.display_size)
+    width, height = layout.size
+    xs, ys = np.meshgrid(np.arange(width) + 0.5, np.arange(height) + 0.5)
+    centres = np.c_[xs.ravel(), ys.ravel()]
+    masks = []
+    for slot in layout.slots:
+        back = apply(homography(slot.corners, square), centres)
+        r2 = (back[:, 0] - w / 2) ** 2 + (back[:, 1] - h / 2) ** 2
+        masks.append((r2 < (w / 2) ** 2).reshape(height, width))
+    return masks
 
 
 def check_layout(layout: Layout) -> list[str]:
@@ -80,7 +95,7 @@ def check_layout(layout: Layout) -> list[str]:
             problems.append(f"slot {k}'s screen reaches outside the image")
     if any(b <= a for a, b in pairwise(centres)):
         problems.append("slots are not in left-to-right order by their screens' centres")
-    rasters = [_raster(disc, layout.size) for disc in discs]
+    rasters = _inside(layout)
     for i in range(len(rasters)):
         for j in range(i + 1, len(rasters)):
             shared = np.logical_and(rasters[i], rasters[j]).sum()

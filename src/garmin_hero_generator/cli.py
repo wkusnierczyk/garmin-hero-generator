@@ -88,7 +88,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
         raise GhgError(f"the output's directory {out.parent} does not exist")
     if out.is_dir():
         raise GhgError(f"{out} is a directory; give a file name, such as {out / 'hero.png'}")
-    if out.suffix.lower() not in Image.registered_extensions():
+    Image.init()
+    if Image.registered_extensions().get(out.suffix.lower()) not in Image.SAVE:
         kind = out.suffix or "no extension"
         raise GhgError(f"{out}: {kind} is not an image type this tool can write; use .png")
     if out.exists() and not args.force:
