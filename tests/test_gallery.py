@@ -64,6 +64,50 @@ def test_missing_preview_is_an_error(root, tmp_path):
     (root / "2x-black" / "preview.png").unlink()
     with pytest.raises(GhgError, match="--write-previews"):
         write_gallery(layouts(root), tmp_path / "site")
+    assert not (tmp_path / "site").exists()
+
+
+@pytest.mark.parametrize("where", ["root", "layout", "other-root"])
+def test_out_holding_layouts_is_refused(root, tmp_path, make_layout, where):
+    before = (root / "4x-white" / "layout.png").read_bytes()
+    if where == "root":
+        out = root
+    elif where == "layout":
+        out = root / "4x-white"
+    else:
+        other = tmp_path / "other"
+        (other / "4x-white").mkdir(parents=True)
+        (other / "4x-white" / "layout.json").write_text("{}")
+        out = other
+    with pytest.raises(GhgError, match="holds layouts"):
+        write_gallery(layouts(root), out)
+    assert (root / "4x-white" / "layout.png").read_bytes() == before
+    assert not (out / "index.html").exists()
+
+
+def test_conflict_on_a_later_layout_writes_nothing(root, tmp_path):
+    out = tmp_path / "site"
+    out.mkdir()
+    (out / "4x-white").write_text("in the way")
+    with pytest.raises(GhgError, match="4x-white"):
+        write_gallery(layouts(root), out)
+    assert not (out / "2x-black").exists()
+
+
+def test_id_is_quoted_in_links(root, tmp_path):
+    (root / "4x-white").rename(root / "a b#c")
+    json_path = root / "a b#c" / "layout.json"
+    json_path.write_text(json_path.read_text().replace('"id": "4x-white"', '"id": "a b#c"'))
+    text = write_gallery(layouts(root, "a b#c"), tmp_path / "site").read_text()
+    assert 'src="a%20b%23c/layout.png"' in text
+
+
+def test_cli_relative_out_opens_absolute_uri(root, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.chdir(tmp_path)
+    assert main(["list", "--preview", "--out", "site", "--layouts", str(root)]) == 0
+    assert opened == [(tmp_path / "site" / "index.html").resolve().as_uri()]
 
 
 def test_empty_selection(tmp_path):

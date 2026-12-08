@@ -65,7 +65,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         page = write_gallery(chosen, out)
         print(f"wrote {page}")
         if not args.no_open:
-            webbrowser.open(page.as_uri())
+            webbrowser.open(page.resolve().as_uri())
         return 0
     for layout in chosen:
         n = len(layout.slots)

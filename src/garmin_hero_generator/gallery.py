@@ -6,6 +6,7 @@ import shutil
 import tempfile
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 from .errors import GhgError
 from .layouts import Layout, is_lfs_pointer
@@ -43,23 +44,35 @@ def _check(layout: Layout) -> None:
             )
 
 
+def _guard(out: Path, layouts: list[Layout]) -> None:
+    """Refuse an ``out`` that is, holds or sits inside a layout: the copies would overwrite it."""
+    where = out.resolve()
+    for layout in layouts:
+        path = layout.path.resolve()
+        if where in (path, path.parent) or path in where.parents:
+            raise GhgError(f"{out} holds layouts; give --out a directory of its own")
+    if out.is_dir() and ((out / "layout.json").exists() or any(out.glob("*/layout.json"))):
+        raise GhgError(f"{out} holds layouts; give --out a directory of its own")
+
+
 def _section(layout: Layout) -> str:
     lid = escape(layout.id)
+    url = escape(quote(layout.id))
     n = len(layout.slots)
     notes = "\n".join(f"      <li>{escape(slot.note)}</li>" for slot in layout.slots)
     faces = " ".join(f"face{k}.png" for k in range(1, n + 1))
     return f"""
   <section id="{lid}">
-    <h2><a href="#{lid}">{lid}</a></h2>
+    <h2><a href="#{url}">{lid}</a></h2>
     <p class="meta">{n} watches · {escape(layout.device)}</p>
     <p>{escape(layout.description)}</p>
     <div class="pair">
       <figure>
-        <img src="{lid}/layout.png" alt="{lid}, blank" loading="lazy">
+        <img src="{url}/layout.png" alt="{lid}, blank" loading="lazy">
         <figcaption>blank</figcaption>
       </figure>
       <figure>
-        <img src="{lid}/preview.png" alt="{lid}, filled with test cards" loading="lazy">
+        <img src="{url}/preview.png" alt="{lid}, filled with test cards" loading="lazy">
         <figcaption>filled with test cards, numbered left to right</figcaption>
       </figure>
     </div>
@@ -105,6 +118,12 @@ def write_gallery(layouts: list[Layout], out: Path) -> Path:
         _check(layout)
     if out.exists() and not out.is_dir():
         raise GhgError(f"{out} is not a directory")
+    _guard(out, layouts)
+    for layout in layouts:
+        target = out / layout.id
+        blocked = [target] + [target / name for name in ("layout.png", "preview.png")]
+        if target.exists() and not target.is_dir() or any(p.is_dir() for p in blocked[1:]):
+            raise GhgError(f"{target} is in the way of the gallery's copy of {layout.id}")
     try:
         for layout in layouts:
             target = out / layout.id
