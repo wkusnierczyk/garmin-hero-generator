@@ -18,6 +18,12 @@ pipx install git+https://github.com/wkusnierczyk/garmin-hero-generator
 Once published: `uv tool install garmin-hero-generator` or `pipx install garmin-hero-generator`.
 The command is `ghg`, or `garmin-hero-generator` in full.
 
+## Use
+
+```bash
+ghg devices        # the watch models the tool knows, with their display size
+```
+
 ## Licence
 
 MIT, layouts included.

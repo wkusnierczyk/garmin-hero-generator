@@ -34,3 +34,4 @@ jobs:
       - name: Smoke-test the installed command
         run: |
           /tmp/fresh/bin/ghg --version
+          /tmp/fresh/bin/ghg devices

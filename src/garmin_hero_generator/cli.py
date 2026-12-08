@@ -6,9 +6,23 @@ import argparse
 import sys
 
 from . import __version__
+from .devices import load_devices
 from .errors import GhgError
 
-COMMANDS: list = []
+
+def cmd_devices(args: argparse.Namespace) -> int:
+    for device in load_devices().values():
+        w, h = device.display_size
+        print(f"{device.id}  {w}x{h} {device.shape}  {device.name}")
+    return 0
+
+
+def add_devices(subparsers) -> None:
+    parser = subparsers.add_parser("devices", help="list the watch models the tool knows")
+    parser.set_defaults(func=cmd_devices)
+
+
+COMMANDS: list = [add_devices]
 
 
 def build_parser() -> argparse.ArgumentParser:
