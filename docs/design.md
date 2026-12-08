@@ -70,7 +70,7 @@ ghg show <layout>
 ghg generate --layout <id> --faces <image>... [-o hero.png] [--size 1440x720]
 ghg prompt [<description>] --watches N [--device ID] [limits and canvas options]
 ghg register <image> --id <id> --watches N --device <id> --prompt-file <file>
-             [--roll D] [--made-from <layout>] [--layouts <dir>]
+             [--roll LIMIT] [--made-from <layout>] [--layouts <dir>]
 ghg check [<layout>...]
 ghg devices
 ghg reference [--device ID] [--background ...] [-o blank.png]
@@ -243,6 +243,7 @@ src/garmin_hero_generator/data/
   "background": "#ffffff",
   "source": {"model": "…", "date": "2026-12-09"},
   "made_from": null,
+  "roll_limit": 15,
   "slots": [
     {
       "corners": [[412.3, 301.8], [806.1, 344.0], [771.5, 742.9], [380.2, 690.4]],
@@ -280,32 +281,71 @@ image's edge are background and are dropped.
 **Finding the mapping.** Measured in the spike (#5) on the owner's first layout. Matching
 features of the bezel, the method of the hand fix, fails on a blank layout: the model redraws the
 bezel too loosely for its details to match, and the fits came out 50 to 130 px wrong. What works
-uses the geometry instead, in two steps per slot:
+uses the geometry instead, in two steps per slot.
+
+All geometry is in the continuous coordinates of [A layout on disk](#a-layout-on-disk): a point
+OpenCV reports at whole-number pixel indices (a contour point, say) is moved by +0.5 before use.
+Angles are in degrees, measured in the image, where y points down: a positive roll turns the 12
+o'clock direction clockwise as seen on the screen, and 0 is upright.
 
 1. **The dark disc's ellipse.** On this device the inner bezel is as black as the screen, so the
-   dark blob is the screen and the inner bezel together, a circle of radius 245.7 in the render,
-   centred within about a pixel of the display. Its edge in the layout is a sharp ellipse, many
-   points long, and an ellipse fitted to it fixes an affine map from the reference's circle onto it,
-   up to one free parameter: the roll, how far the watch is turned in the picture. In the spike the
-   fitted edge was off by 1.0 px at the median and 2.8 px at worst, on every slot.
-2. **The roll, searched around upright.** Each candidate roll warps the reference's bezel ring
-   (radius 200 to 305 in the render) onto the layout, and the one whose grey levels correlate best
-   with the layout's wins, searched in 1 degree steps and refined to 0.1. The search covers only
-   rolls within `--roll` degrees of upright (default 25: the prompt's limit of 15, with a margin),
-   never the half turn: the bezel's light and shade look much the same upside down, and a free
-   search put two of the four watches upside down. Within that window, every test card's arrow
-   landed on the 12 o'clock tick.
+   dark blob is the screen and the inner bezel together: in the render, a circle of radius
+   r0 = 245.7 centred at d = (329.04, 445.79), 0.6 px from the display's centre. An ellipse is
+   fitted to the blob's outer contour in the layout (centre e, semi-axes a and b, angle θ of the
+   axis a). A circle-to-ellipse affine is then fixed up to one free parameter, the roll ρ:
 
-The map is an affine, not a full homography. A watch is small against its distance from the
-camera, so perspective across one screen is a fraction of a pixel at these sizes, and the ellipse
-fits as closely as it does. A dense refinement to a full homography (ECC over the bezel ring) was
-tried and diverged by 60 to 240 px on the model's redrawn bezel; it is not used. The display's
-bounding square is carried through the map to give the slot's corners, so the layout format is
-unchanged and a homography stays possible later.
+   ```
+   A(ρ) = R(θ) · diag(a / r0, b / r0) · R(ρ − θ)        p_layout = A(ρ) · (p_ref − d) + e
+   ```
 
-`register` reports, per slot, the ellipse's fit and the correlation at the chosen roll and at the
-best upside-down roll; an upside-down score above the upright one is flagged for the person to
-look at. A slot it cannot register, or registers badly, gets its corners by hand (`--slot`).
+   where R(α) is the rotation [[cos α, −sin α], [sin α, cos α]] (clockwise on screen, y down).
+   Written this way ρ is the watch's own roll whatever θ the fit returns; `fitEllipse`'s θ is
+   arbitrary by half turns and unstable on a near-circle, and searching the bare R(·) term instead
+   of ρ would have broken three of the spike's four watches (their bare angles were −193, −3, −174
+   and −184 degrees, for rolls of −15, +5, +4 and −14). In the spike the
+   contour sat 0.36 to 0.74 px from its ellipse at the median and 2.5 to 3.1 px at worst, the
+   worst points being where the bezel's tick marks notch the dark edge.
+2. **The roll.** Each candidate ρ warps the reference's bezel ring (radius 200 to 305 around the
+   display's centre) onto the layout, and the grey levels inside the warped ring are compared by
+   normalised correlation. The search runs in 1 degree steps over ρ in [−L, L], then in 0.1
+   degree steps within 2 degrees of the best. L is the roll limit the layout's prompt used plus
+   10 (the spike's watches reached 15.4 under a limit of 15); `--roll` gives the prompt's limit,
+   15 by default, and is stored in the layout's metadata as `roll_limit`.
+
+   **Never the half turn.** The bezel's light and shade look much the same upside down: in the
+   spike, plain correlation scored the upside-down roll higher on two of the four watches
+   (0.60 to 0.63 against 0.46 to 0.50). So plain correlation chooses the angle, only within the
+   window, and a second, high-pass correlation (each image minus its blur at a radius of 4 to 6
+   px, which keeps the ticks and labels and drops the shading) compares the chosen roll with
+   the best one in the same window turned 180 degrees. In the spike it preferred the right way up
+   on all four (0.142 to 0.187 against 0.082 to 0.160), on one watch by only 0.011. A slot whose
+   high-pass score is higher upside down is flagged for the person to look at.
+
+The map is an affine, an approximation: a circle seen in perspective is still an exact ellipse,
+so the ellipse's close fit says nothing about perspective, and its error is not yet measured.
+Accepted on the spike's layout by the owner's eye (2026-12-08); measured by the perspective test
+(see [Tests](#tests)), whose result decides whether `register` needs a full homography. A dense
+refinement to one (ECC over the bezel ring) was tried and diverged by 60 to 240 px on the model's
+redrawn bezel, so a homography would need another route. The display's bounding square is carried
+through the map to give the slot's corners, so the layout format does not change either way.
+
+**The spike's values**, as the builder's starting points:
+
+| What | Value |
+|:--|:--|
+| dark threshold (grey level, 0 to 255) | 25 |
+| a screen blob | over 0.2% of the image's area, width over height 0.5 to 2, filling over half its box, not touching the image's edge |
+| the window round a blob | the blob's box widened by 0.35 of its larger side each way |
+| blur before correlating | Gaussian, sigma 1 px, both images |
+| r0 | the mean of the fitted semi-axes of the reference's own dark disc, at the same threshold |
+| the bezel ring | radius 200 to 305 in the render, centred on the display |
+
+`register` reports, per slot, the ellipse's fit, the roll, and both correlations. A slot it
+cannot register, or registers badly, gets its corners by hand (`--slot`).
+
+**Measured on a white layout only.** On black, each screen is still closed off by its bezel and
+the background blobs touch the edge, but nothing has been tried: the first black layout is
+registered and looked at before the rest of the collection is made.
 
 **The check that matters** is the preview: a test card (a grid, a ring at the display's edge, the
 slot's number, an arrow to 12 o'clock) filled into every slot. A slot that is off shows as a ring
@@ -340,7 +380,7 @@ library, and only whoever adds layouts needs one.
 src/garmin_hero_generator/data/devices/
   epix2pro47mm/
     device.json      name; display size and shape; in the reference render: the display's centre
-                     and radius, the dark disc's radius, the bezel ring's inner and outer radius
+                     and radius, the dark disc's centre and radius, the bezel ring's inner and outer radius
     blank.png        the reference render with a black screen, its surroundings transparent
 ```
 
@@ -393,12 +433,17 @@ and the layouts drawn from it are committed to this public repository and shippe
   size that is not 2:1, an unknown layout, an existing output without `--force`, an empty
   description), and `ghg prompt` with the description as an argument, piped, and over several lines.
 - Every stored layout: `ghg check`.
-- `register`, on a synthetic layout made by warping the reference render to known corners, with
-  two watches touching and rolls up to the limit either way: the corners found are within 1.5 px of
-  the corners used, and none is upside down. One synthetic watch with mild perspective bounds the
-  affine's error.
+- `register`, on synthetic layouts made by warping the reference render with **known affines**
+  (so the method can recover them exactly), with two watches touching and rolls of up to L − 3
+  either way: the corners found are within 0.5 px of the corners used.
+- **The affine's error under perspective**: a synthetic layout rendered through a pinhole camera
+  with a 40 degree horizontal field of view on a 2000x1000 image, one watch whose screen is 360
+  px across at the image's edge, tilted 25 and then 35 degrees. Registered, the display's edge may
+  be off by at most 1.5 px and points inside the screen by at most 3 px. A failure means
+  `register` needs a homography before the collection is made.
 - `register` on the stored `4b-white`, the spike's layout: the corners stay within 1.5 px of those
-  committed with it.
+  committed with it, and none is flagged upside down. This, not the synthetic layouts (whose
+  texture matches exactly), is what tests the half-turn guard.
 
 ## Approaches considered
 
@@ -422,7 +467,9 @@ and the layouts drawn from it are committed to this public repository and shippe
 
 1. **Spike: one blank layout, registered on the bezel alone** (#5, run 2026-12-08: the bezel's
    features failed and the ellipse with an upright roll search works; see
-   [Registration](#registration)). The owner generates `4b-white` with
+   [Registration](#registration)). Its 1.5 px criterion is met at the median, not at the worst
+   point (3.1 px, at the tick notches); the owner judged the filled hero good on 2026-12-08, which
+   passes it. The owner generates `4b-white` with
    a first prompt; registration is tried on it and Heartrate Time's frames are filled in. It
    **passes** if, on every slot of the layout at its full size, the test card's ring sits within
    1.5 px of evenly inside the bezel all the way round, and the owner finds the filled hero
