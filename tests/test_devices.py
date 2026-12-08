@@ -41,3 +41,9 @@ def test_unknown_device():
 def test_cli_devices(capsys):
     assert main(["devices"]) == 0
     assert "epix2pro47mm  416x416 round  epix Pro (Gen 2) 47 mm" in capsys.readouterr().out
+
+
+def test_device_tick_ring():
+    device = get_device("epix2pro47mm")
+    assert device.tick_ring_centre == (329.10, 446.34)
+    assert device.tick_ring_radius == 228.85
