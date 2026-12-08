@@ -125,16 +125,26 @@ def test_turn_corrects_step_two(monkeypatch, error):
             ),
             True,
         ),
+        # circles and one 5 degree break in the ring (Codex, PR #17): a peak that stands apart
+        # but matches almost nothing
+        (
+            (
+                (200, 248, (10, 10, 10)),
+                (227, 230, (200, 200, 200), 5),
+                (248, 292, (90, 90, 90)),
+            ),
+            True,
+        ),
     ],
 )
 def test_turn_search_needs_the_marks(painted, doubtful):
-    truth = make_affine(DEVICE, (1000, 500), 0.8, 5, 0.9, 20)
+    truth = make_affine(DEVICE, (1000, 500), 0.7, -20, 0.8, 40)
     bands = painted if isinstance(painted[0], tuple) else (painted,)
     c = DEVICE.tick_ring_centre
 
     def paint(rgba, k):
-        for r_in, r_out, colour in bands:
-            rgba = paint_ring(rgba, c, r_in, r_out, 0, 359.99, colour)
+        for r_in, r_out, colour, *start in bands:
+            rgba = paint_ring(rgba, c, r_in, r_out, start[0] if start else 0, 359.99, colour)
         return rgba
 
     image = synth_layout(DEVICE, [truth], paint=paint)

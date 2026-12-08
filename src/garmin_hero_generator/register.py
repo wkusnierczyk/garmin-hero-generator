@@ -314,6 +314,7 @@ TURN_STEP = 0.25  # degrees
 TURN_LIMIT = 20.0  # degrees either way; the hour marks repeat every 30
 TURN_APART = 3.0  # degrees: a rival peak is at least this far from the best
 TURN_MIN_GAP = 0.01  # the best score over the best rival's
+TURN_MIN_NCC = 0.1  # the best score itself; 4b-white's slots reach 0.14 to 0.23
 
 
 @dataclass
@@ -324,7 +325,11 @@ class TurnResult:
 
     @property
     def doubtful(self) -> bool:
-        return self.gap < TURN_MIN_GAP or abs(self.degrees) >= TURN_LIMIT - TURN_STEP
+        return (
+            self.gap < TURN_MIN_GAP
+            or self.ncc < TURN_MIN_NCC
+            or abs(self.degrees) >= TURN_LIMIT - TURN_STEP
+        )
 
 
 def _unroll(image: np.ndarray, affine: Affine | None, centre) -> np.ndarray:

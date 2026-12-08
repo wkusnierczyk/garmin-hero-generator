@@ -387,11 +387,13 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    the best score and its neighbours gives the turn to a fraction of a step. The final map is
    step 3's (or steps 1–2's, where step 3 fell back) after turning the render by that much about
    c_t. A slot is flagged when the best score stands less than 0.01 above the best more than 3
-   degrees from it, when the turn reaches the ±20 limit, or when the final 12 o'clock lies
+   degrees from it, when the best score itself is under 0.1 (`4b-white`'s slots reach 0.14 to
+   0.23), when the turn reaches the ±20 limit, or when the final 12 o'clock lies
    beyond the roll limit and 10. On `4b-white` the turns are about 10 degrees on slots 1 and 4
    and under 1 on slots 2 and 3, each best by 0.024 to 0.082; the tick band alone (radius 206 to
    222) agrees with the whole face to 0.5 degree. A synthetic face with its lettering painted out
-   still turns right on its ticks; with the whole face painted out it is flagged. Steps 2 and 3
+   still turns right on its ticks; with the whole face painted out, or only circles left (one with
+   a 5 degree break, whose peak stands apart but matches almost nothing), it is flagged. Steps 2 and 3
    stay as they are: step 3's rays need a first map, and step 2's guard keeps the watch the right
    way up, beyond step 4's ±20 degrees.
 
@@ -428,7 +430,7 @@ format does not change.
 | the tick ring (reference) | measured on the render flattened on white, blurred at sigma 0.8: rays from the display's centre at 223 to 232.75, fitted as above; the centre from the conic, the radius the mean of its semi-axes. Circular to 0.16 px |
 | the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
-| the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, at the limit, or past the roll window |
+| the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, under 0.1, at the limit, or past the roll window |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
 the roll, both correlations, a cross-check between the two anchors, and step 4's turn with its
