@@ -259,6 +259,10 @@ pixel, so that a pixel's centre is at a half; `register` converts from OpenCV's 
 puts pixel centres on whole numbers. Four points define the perspective mapping completely, they
 can be read and corrected by hand, and they are all the fill needs.
 
+`roll_limit` is the roll limit in degrees that the layout's prompt set (`register --roll`); a
+twin made with `--made-from` takes its source's unless given. Registration searches 10 degrees
+beyond it.
+
 `made_from` is `null` for a layout generated from the blank reference, and the id of the layout it
 was edited from otherwise (a black twin's white one, `register --made-from`). Its `prompt.txt` is
 then the edit prompt, and the image to attach to it is that layout's `layout.png`.
@@ -299,35 +303,63 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    ```
 
    where R(α) is the rotation [[cos α, −sin α], [sin α, cos α]] (clockwise on screen, y down).
-   Written this way ρ is the watch's own roll whatever θ the fit returns; `fitEllipse`'s θ is
-   arbitrary by half turns and unstable on a near-circle, and searching the bare R(·) term instead
-   of ρ would have broken three of the spike's four watches (their bare angles were −193, −3, −174
-   and −184 degrees, for rolls of −15, +5, +4 and −14). In the spike the
+   Written this way the map does not depend on how the fit labels the ellipse: `fitEllipse`'s θ
+   is arbitrary by quarter turns (with a and b swapped) and by half turns, and unstable on a
+   near-circle. Searching the bare R(·) term instead would have broken three of the spike's four
+   watches: their bare angles were −193, −3, −174 and −184 degrees, for ρ of −16.4, +4.7, +4.3
+   and −14.4. ρ is the affine's own rotation, not quite the angle at which the watch's 12 o'clock
+   appears: the two are equal only when a = b. The spike's 12 o'clock directions were −15.4,
+   +5.0, +3.9 and −14.1 degrees. The window below is therefore on that direction: the direction of
+   A(ρ) · (0, −1) measured from straight up, clockwise positive. In the spike the
    contour sat 0.36 to 0.74 px from its ellipse at the median and 2.5 to 3.1 px at worst, the
    worst points being where the bezel's tick marks notch the dark edge.
 2. **The roll.** Each candidate ρ warps the reference's bezel ring (radius 200 to 305 around the
    display's centre) onto the layout, and the grey levels inside the warped ring are compared by
-   normalised correlation. The search runs in 1 degree steps over ρ in [−L, L], then in 0.1
-   degree steps within 2 degrees of the best. L is the roll limit the layout's prompt used plus
-   10 (the spike's watches reached 15.4 under a limit of 15); `--roll` gives the prompt's limit,
-   15 by default, and is stored in the layout's metadata as `roll_limit`.
+   normalised correlation. The search runs over ρ in 1 degree steps, keeping only the candidates
+   whose 12 o'clock direction lies within [−L, L], then in 0.1 degree steps within 2 degrees of
+   the best, clamped to the same window. L is the roll limit the layout's prompt used plus 10 (the
+   spike's watches reached 15.4 under a limit of 15); `--roll` gives the prompt's limit, 15 by
+   default, and is stored in the layout's metadata as `roll_limit`.
 
    **Never the half turn.** The bezel's light and shade look much the same upside down: in the
    spike, plain correlation scored the upside-down roll higher on two of the four watches
    (0.60 to 0.63 against 0.46 to 0.50). So plain correlation chooses the angle, only within the
-   window, and a second, high-pass correlation (each image minus its blur at a radius of 4 to 6
-   px, which keeps the ticks and labels and drops the shading) compares the chosen roll with
-   the best one in the same window turned 180 degrees. In the spike it preferred the right way up
-   on all four (0.142 to 0.187 against 0.082 to 0.160), on one watch by only 0.011. A slot whose
-   high-pass score is higher upside down is flagged for the person to look at.
+   window. A second, high-pass correlation guards the half turn. Each image is blurred at sigma 1
+   and has its own Gaussian blur subtracted, at sigma 6 in the render and sigma 4 in the layout;
+   that keeps the ticks and labels and drops the shading. The guard compares the high-pass
+   score at the chosen roll with the high-pass score at the roll plain correlation found best in
+   the window turned 180 degrees. In the spike, that pair preferred the right way up on all four
+   watches by at least 0.024. Other pairings fail it: high-pass at the chosen roll against
+   high-pass's own best upside down flags slot 4 (0.159 against 0.160). The sigmas matter too: 6
+   in both images flips slots 3 and 4. A slot whose high-pass score is higher upside down is
+   flagged for the person to look at. A sigma scaled to the slot's size (6 · (a + b) / 2r0) is
+   the obvious generalisation, untested.
 
-The map is an affine, an approximation: a circle seen in perspective is still an exact ellipse,
-so the ellipse's close fit says nothing about perspective, and its error is not yet measured.
-Accepted on the spike's layout by the owner's eye (2026-12-08); measured by the perspective test
-(see [Tests](#tests)), whose result decides whether `register` needs a full homography. A dense
-refinement to one (ECC over the bezel ring) was tried and diverged by 60 to 240 px on the model's
-redrawn bezel, so a homography would need another route. The display's bounding square is carried
-through the map to give the slot's corners, so the layout format does not change either way.
+**The affine is not enough on steep watches.** A circle seen in perspective is still an exact
+ellipse, so the ellipse's close fit says nothing about perspective. Its error was simulated in
+review with the perspective test's camera (see [Tests](#tests)). The ellipse's centre is not the
+projected centre of the disc: the offset is about r² / f. With it, points inside a steeply tilted
+screen land 4.6 to 9.3 px off and its edge 1.3 to 2.8 px. On the spike's layout the owner judged
+the affine's result good by eye (2026-12-08). But the collection's steeper variants (`c`: pitch
+35, yaw 40) need better, so `register` corrects for perspective. A dense refinement (ECC over the
+bezel ring) was tried and diverged by 60 to 240 px on the model's redrawn bezel, so the
+correction is geometric too:
+
+- **Two concentric circles (the route to try first).** The images of two circles concentric in
+  the watch's plane fix the projected centre exactly: it is the pole of the vanishing line, which
+  the pair's generalised eigenvectors give. With the centre and the dark disc's ellipse, the plane
+  is rectified to a similarity, and the roll search fixes the rest, so the map is a full
+  homography. The second circle must be visible in a blank layout. Candidates: the thin grey tick
+  ring inside the dark area, which the model draws, and the bezel's outer edge. Which works is
+  found on `4b-white` before `register` is built.
+- **One circle and an assumed lens (if no second circle is reliable).** The prompt names the lens
+  (for example, a 50 mm lens on a full-frame camera, about 40 degrees across). A single ellipse
+  with a known focal length gives the plane's pose up to a two-fold ambiguity, which the bezel's
+  correlation settles.
+
+Either way the display's bounding square is carried through the map to give the slot's corners,
+so the layout format does not change. The affine stays as the first estimate, and as the whole
+answer on a watch tilted so little that the correction moves no corner by more than 0.5 px.
 
 **The spike's values**, as the builder's starting points:
 
@@ -339,6 +371,7 @@ through the map to give the slot's corners, so the layout format does not change
 | blur before correlating | Gaussian, sigma 1 px, both images |
 | r0 | the mean of the fitted semi-axes of the reference's own dark disc, at the same threshold |
 | the bezel ring | radius 200 to 305 in the render, centred on the display |
+| high-pass for the half-turn guard | blurred at sigma 1, minus a Gaussian blur at sigma 6 (render) and 4 (layout) |
 
 `register` reports, per slot, the ellipse's fit, the roll, and both correlations. A slot it
 cannot register, or registers badly, gets its corners by hand (`--slot`).
@@ -436,11 +469,16 @@ and the layouts drawn from it are committed to this public repository and shippe
 - `register`, on synthetic layouts made by warping the reference render with **known affines**
   (so the method can recover them exactly), with two watches touching and rolls of up to L − 3
   either way: the corners found are within 0.5 px of the corners used.
-- **The affine's error under perspective**: a synthetic layout rendered through a pinhole camera
-  with a 40 degree horizontal field of view on a 2000x1000 image, one watch whose screen is 360
-  px across at the image's edge, tilted 25 and then 35 degrees. Registered, the display's edge may
-  be off by at most 1.5 px and points inside the screen by at most 3 px. A failure means
-  `register` needs a homography before the collection is made.
+- **Perspective**: synthetic layouts rendered through a pinhole camera of 2000x1000 px with a 40
+  degree horizontal field of view (focal length 2747 px), the render's plane carrying the
+  watch, its dark disc 360 px across before tilt. The watch is placed in two positions: centred
+  at (1000, 500) and at (1700, 500). It is tilted to each (pitch, yaw) in (±30, 0), (0, ±35) and
+  (±35, ±40), with all four sign pairs for the last, and at rolls 0 and 15. Pitch turns about the
+  image's horizontal axis and yaw about its vertical one, positive tipping the top and the right
+  away from the camera. Measured: the display's edge as a curve (the largest distance from points
+  on the registered edge to the true edge), at most 1.5 px; and a grid of points inside the
+  display, point for point, at most 3 px. The affine alone fails this (see
+  [Registration](#registration)); the perspective correction must pass it.
 - `register` on the stored `4b-white`, the spike's layout: the corners stay within 1.5 px of those
   committed with it, and none is flagged upside down. This, not the synthetic layouts (whose
   texture matches exactly), is what tests the half-turn guard.
@@ -467,9 +505,11 @@ and the layouts drawn from it are committed to this public repository and shippe
 
 1. **Spike: one blank layout, registered on the bezel alone** (#5, run 2026-12-08: the bezel's
    features failed and the ellipse with an upright roll search works; see
-   [Registration](#registration)). Its 1.5 px criterion is met at the median, not at the worst
-   point (3.1 px, at the tick notches); the owner judged the filled hero good on 2026-12-08, which
-   passes it. The owner generates `4b-white` with
+   [Registration](#registration)). Its numerical criterion was not met: the ellipse residuals
+   (0.36 to 0.74 px at the median, 3.1 px at worst) measure the dark contour's fit, not where the
+   display lands, and the display's placement could only be judged by eye. The owner judged the
+   filled hero good on 2026-12-08 and passed the spike on that, an exception to the 1.5 px rule
+   recorded here. The owner generates `4b-white` with
    a first prompt; registration is tried on it and Heartrate Time's frames are filled in. It
    **passes** if, on every slot of the layout at its full size, the test card's ring sits within
    1.5 px of evenly inside the bezel all the way round, and the owner finds the filled hero
@@ -478,7 +518,8 @@ and the layouts drawn from it are committed to this public repository and shippe
    code.
 2. **The package and the fill:** the skeleton, CI, the test card, `list`, `show`, `generate`,
    `devices`, `check`, with the spike's layout as the first stored one.
-3. **`register`** and the preview gallery (`list --preview`, the Pages site).
+3. **`register`**, with its perspective correction (first finding, on `4b-white`, which second
+   circle a blank layout shows reliably), and the preview gallery (`list --preview`, the Pages site).
 4. **`prompt`** and the template; the owner generates the first collection of layouts
    ([The first collection](#the-first-collection)), each registered, looked at and committed with
    its prompt.
