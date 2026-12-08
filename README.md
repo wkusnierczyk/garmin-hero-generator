@@ -52,6 +52,37 @@ ghg check 4b-white --write-previews    # write the preview first, then check
 
 `--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than the installed ones.
 
+## Register a layout
+
+Adding a layout needs OpenCV, an optional extra that making heroes does not need:
+
+```bash
+pipx install 'garmin-hero-generator[register] @ git+https://github.com/wkusnierczyk/garmin-hero-generator'
+```
+
+Give it the image the model returned, the prompt that made it, and what the metadata needs:
+
+```bash
+ghg register gemini-output.png --id 4b-white --watches 4 --device epix2pro47mm \
+    --prompt-file prompt.txt --description "four scattered, two near and two further back" \
+    --model "Gemini (neon)"
+```
+
+It brings the image to 2:1 (at least 2000 px wide, on a plain background), finds each screen, maps
+the device's display onto it, and writes `layouts/4b-white/` (`--layouts DIR` for another place)
+with the image, `layout.json`, the prompt, and `preview.png`, the layout filled with test cards.
+`--roll LIMIT` is the roll limit the prompt set (15 by default); `--made-from ID` names the layout
+this one was edited from (a black twin's white one), whose roll limit it then takes. An existing
+layout is replaced only with `--force`.
+
+It prints, for each slot, how well the screen's ellipses fitted, the roll it found, and how far the
+two estimates of the display (the dark disc's and the drawn tick ring's) agree. A slot it doubts is
+named in a warning. **Look at the preview** before committing a layout: each test card's green ring
+should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A slot that is off can
+be given by hand, its four corners read off the written `layout.png`, clockwise from the top left:
+`--slot 2=x1,y1,x2,y2,x3,y3,x4,y4`. Each slot's `note` in `layout.json` is a starting point, to edit
+by hand.
+
 ## Licence
 
 MIT, layouts included.
