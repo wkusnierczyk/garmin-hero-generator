@@ -1,9 +1,10 @@
 # Garmin Hero Generator: design
 
-Status: draft for the owner's review, 2026-12-08. Origin: `wkusnierczyk/garmin-watch-faces#55`.
+Status: agreed with the owner, 2026-12-08. Origin: `wkusnierczyk/garmin-watch-faces#55`.
 
-Lines marked **(call)** are choices made while writing this document, not decisions of the owner.
-They are collected under [Calls to confirm](#calls-to-confirm).
+Lines marked **(call)** were choices made while writing this document; the owner confirmed all of
+them on 2026-12-08 ([Calls](#calls)). The owner's answers to the open questions are under
+[Decisions](#decisions).
 
 ## Why
 
@@ -83,9 +84,10 @@ Prints the layouts, one per line: id, number of watches, device, a one-line desc
 
 ```
 $ ghg list
-three-fan       3  epix2pro47mm  three watches fanned, the middle one largest
-four-scatter    4  epix2pro47mm  four scattered, two tucked behind
-five-arc        5  epix2pro47mm  five in a loose arc, sizes falling to the right
+3a-white   3  epix2pro47mm  three nearly face-on, the middle one largest
+3a-black   3  epix2pro47mm  three nearly face-on, the middle one largest
+4b-white   4  epix2pro47mm  four scattered, two near and two further back
+...
 ```
 
 `--preview` writes a gallery page of the layouts (each shown blank and filled with a test card,
@@ -103,7 +105,7 @@ size and a note on its position, so the caller can decide which face goes where.
 ### `ghg generate`
 
 ```
-ghg generate --layout four-scatter \
+ghg generate --layout 4b-white \
     --faces timeline.png distribution.png zones.png always-on.png \
     -o store/lite/graphics/HeartrateTimeHero.png
 ```
@@ -209,7 +211,7 @@ src/garmin_hero_generator/data/
   template.txt             the prompt template
   devices/<device>/        see Devices
   layouts/
-    four-scatter/
+    4b-white/
       layout.png           the model's image, brought to 2:1, at its full size   (Git LFS)
       layout.json          the metadata
       preview.png          the layout filled with the test card, 1440x720        (Git LFS)
@@ -218,8 +220,8 @@ src/garmin_hero_generator/data/
 
 ```json
 {
-  "id": "four-scatter",
-  "description": "four scattered, two tucked behind",
+  "id": "4b-white",
+  "description": "four scattered, two near and two further back",
   "device": "epix2pro47mm",
   "size": [2880, 1440],
   "background": "#ffffff",
@@ -249,7 +251,9 @@ the face.
 forbids it, and `register` checks it), so each shows as a separate large dark blob, however the
 cases, straps and shadows touch or tuck. Each blob gives a window around it, and matching is done
 within that window, so that features of one watch are never matched to another. The number of blobs
-must equal the number of watches the prompt asked for.
+must equal the number of watches the prompt asked for. On a black background the background is
+dark too, but each screen stays a separate blob, closed off by its bezel; blobs that touch the
+image's edge are background and are dropped.
 
 **Finding the mapping.** The method is the one that worked by hand: SIFT features of the device's
 reference render are matched to the watch, and a RANSAC homography maps the render onto it. The
@@ -306,20 +310,23 @@ src/garmin_hero_generator/data/devices/
   epix2pro47mm/
     device.json      name; display size and shape; in the reference render: the display's centre
                      and radius, the dark disc's radius, the bezel ring's inner and outer radius
-    blank.png        the reference render with a black screen
+    blank-white.png  the reference render with a black screen, on white
+    blank-black.png  the same, on black
 ```
 
 One device to start with: the epix Pro (Gen 2) 47 mm, 416x416, round, which every face of the family
 is captured on. A second device is a directory here and layouts drawn for it.
 
-The figures in `device.json` are measured from the render, not assumed: the display is not at the
-render's centre (about (330, 445.5) in the 646x887 render, to be measured exactly in the spike).
-`blank.png` is a frame as `garmin-graphics-generator` draws it, with the display's disc painted
-black and its transparent surroundings flattened onto white.
+The figures in `device.json` are measured from the render, not assumed. In the 646x887 render
+`garmin-graphics-generator` draws, the display is not at the centre: a circle fitted to the render's
+faint violet edge line, the same in all five of Heartrate Time's frames, has its centre at
+(329.67, 445.85) and radius 208.3 (residual 0.36 px), against the display's 208.
 
-The blank reference render is what a person attaches to the prompt, and what `register` matches
-against. Whether it, and the layouts drawn from it, may be shipped in a public repository is the
-first of the [Open questions](#open-questions), to settle before the spike.
+There is one `blank-white.png` and one `blank-black.png`: such a render with a disc of radius 211
+painted black (the display and its violet edge line) and its transparent surroundings flattened
+onto white, or onto black. The one matching the layout's background is what a person attaches to
+the prompt, and what `register` matches against. The owner agreed on 2026-12-08 that the render
+and the layouts drawn from it are committed to this public repository and shipped in the package.
 
 ## Package
 
@@ -376,7 +383,7 @@ first of the [Open questions](#open-questions), to settle before the spike.
 
 ## Order of work
 
-1. **Spike: one blank layout, registered on the bezel alone.** The owner generates one layout with
+1. **Spike: one blank layout, registered on the bezel alone.** The owner generates `4b-white` with
    a first prompt; registration is tried on it and Heartrate Time's frames are filled in. It
    **passes** if, on every slot of the layout at its full size, the test card's ring sits within
    1.5 px of evenly inside the bezel all the way round, and the owner finds the filled hero
@@ -386,17 +393,40 @@ first of the [Open questions](#open-questions), to settle before the spike.
 2. **The package and the fill:** the skeleton, CI, the test card, `list`, `show`, `generate`,
    `devices`, `check`, with the spike's layout as the first stored one.
 3. **`register`** and the preview gallery (`list --preview`, the Pages site).
-4. **`prompt`** and the template; the owner generates the first collection of layouts, each
-   registered, looked at and committed with its prompt.
+4. **`prompt`** and the template; the owner generates the first collection of layouts
+   ([The first collection](#the-first-collection)), each registered, looked at and committed with
+   its prompt.
 5. **Release 0.1.0.** Then, outside this repository: each face's `make hero` calls `ghg generate`,
    the playbook's hero recipe becomes "pick a layout, fill it", and
    `wkusnierczyk/garmin-watch-faces#55` closes.
 
-Steps only the owner can do: answering the first open question, running the prompts in an image
-model, judging the layouts and the filled heroes by eye, and setting up publishing to PyPI if that
-call stands.
+Steps only the owner can do: running the prompts in an image model, judging the layouts and the
+filled heroes by eye, and setting up publishing to PyPI.
 
-## Calls to confirm
+## The first collection
+
+Decided by the owner, 2026-12-08: layouts of **3, 4, 5 and 6 watches**, each in **three orientation
+variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24 layouts**.
+
+- **Ids:** `<watches><variant>-<background>`, as `3a-white`, `6c-black`.
+- **The variants** (a proposal, for the owner to correct): they differ in how far the watches are
+  turned, so that a face can pick a calm or a lively hero.
+  - `a`, calm: nearly face-on, roll up to 10, pitch and yaw up to 15;
+  - `b`, the family's default: roll 15, pitch 30, yaw 35, scattered;
+  - `c`, lively: roll 20, pitch 35, yaw 40, with more depth and more overlap (30%).
+
+  The arrangement within a variant is the model's, described in the prompt.
+- **(call)** A black layout is made from its white twin by an edit in the same model ("replace
+  only the background with flat pure black; move nothing"), so the two of a pair show the same
+  arrangement. Each is registered on its own all the same, since an edit may move a watch by a
+  few pixels. Where the edit does not hold the arrangement, the black one is generated afresh from
+  the white one's prompt with the background changed.
+- **Six watches at 1440x720** are small: each screen is about 150 px across in the store's
+  image. Whether six still reads is for the owner's eye on the first one.
+
+## Calls
+
+Confirmed by the owner, 2026-12-08.
 
 | Call | Alternative |
 |:--|:--|
@@ -411,16 +441,12 @@ call stands.
 | The template's default limits: roll 15, pitch 30, yaw 35, size ratio 2, overlap 25 | other defaults |
 | Python 3.10 or later | 3.9, to run inside the faces' graphics environment |
 
-## Open questions
+## Decisions
 
-1. **Garmin's hardware in a public repository. To settle before the spike.** The reference render
-   is derived from Garmin's device image in the Connect IQ SDK, and every layout is a model's
-   drawing of the same hardware; both would sit in this public repository and ship in the package.
-   The faces' public repositories already carry such renders in their store images. If the owner
-   is content with that, nothing changes. If not: the reference is read from the caller's own SDK
-   (`--reference`), and the layouts are kept somewhere private and passed with `--layouts`, which
-   changes what the package contains.
-2. **Licence** of this repository (`garmin-graphics-generator` is MIT), and whether the layouts,
-   being a model's output, carry the same one.
-3. **How many layouts** make the first collection, and with how many watches (3, 4 and 5 were named
-   in the issue).
+The owner's answers, 2026-12-08:
+
+1. **Garmin's hardware in a public repository: yes.** The reference renders and the layouts are
+   committed here and shipped in the package, as the faces' public repositories already carry such
+   renders in their store images.
+2. **Licence: MIT**, for the whole repository, layouts included.
+3. **The first collection: 24 layouts** ([The first collection](#the-first-collection)).
