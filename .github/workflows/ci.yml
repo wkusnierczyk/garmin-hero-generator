@@ -45,17 +45,18 @@ jobs:
           /tmp/fresh/bin/python tests/make_faces.py faces 4
           /tmp/fresh/bin/ghg generate --layout 4b-white --faces faces/*.png -o hero.png
           /tmp/fresh/bin/python -c "from PIL import Image; assert Image.open('hero.png').size == (1440, 720)"
-      # The sdist's own tests, against the installed wheel (without OpenCV, so
-      # register's tests skip): the sdist must carry everything they need.
+      # The sdist's own tests, against the installed wheel: the sdist must carry
+      # everything they need. With OpenCV, so that register's tests (the users of
+      # synth.py and tests/data/) run too; the smoke test above ran without it.
       - name: Run the sdist's tests
         run: |
-          /tmp/fresh/bin/pip install pytest
+          /tmp/fresh/bin/pip install pytest opencv-python-headless
           mkdir /tmp/sdist
           tar xzf dist/*.tar.gz -C /tmp/sdist
           cd /tmp/sdist/garmin_hero_generator-*/
           /tmp/fresh/bin/python -m pytest -q -p no:cacheprovider
 
-  # The oldest Pillow and numpy that pyproject.toml declares, on the oldest Python.
+  # The oldest Pillow, numpy and OpenCV that pyproject.toml declares, on the oldest Python.
   minimum:
     runs-on: ubuntu-latest
     steps:
@@ -66,7 +67,7 @@ jobs:
         with:
           python-version: "3.10"
       - name: Install with the declared minimums
-        run: pip install -e ".[test,register]" "Pillow==10.1.*" "numpy==1.24.*"
+        run: pip install -e ".[test,register]" "Pillow==10.1.*" "numpy==1.24.*" "opencv-python-headless==4.8.*"
       - name: Test
         run: pytest
       - name: Check the layouts
