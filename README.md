@@ -3,23 +3,32 @@
 Store hero images for Garmin watch faces. An image model draws a few layouts of watches with
 blank screens, once; this tool fills a face's own captured frames into a layout's screens by a
 perspective warp, so the screens in the hero are the face's own pixels. The layouts and the
-prompts that made them live in this repository.
+prompts that made them live in the
+[GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
-The design is in [`docs/design.md`](docs/design.md).
+The design is in
+[`docs/design.md`](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/docs/design.md).
 
 ## Install
 
-Not on PyPI yet. From GitHub, with [Git LFS](https://git-lfs.com) set up first (`git lfs install`),
-since the layouts' images are stored in it; without it the install carries pointer files in their
-place and `ghg generate` says so:
+From [PyPI](https://pypi.org/project/garmin-hero-generator/), Python 3.10 or later:
 
 ```bash
-git lfs install
-pipx install git+https://github.com/wkusnierczyk/garmin-hero-generator
+uv tool install garmin-hero-generator    # or: pipx install garmin-hero-generator
 ```
 
-Once published: `uv tool install garmin-hero-generator` or `pipx install garmin-hero-generator`.
-The command is `ghg`, or `garmin-hero-generator` in full.
+The command is `ghg`, or `garmin-hero-generator` in full. The layouts come with the package, so a
+version's layouts are the ones it was released with; the
+[releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
+
+The next release's work, while it is under way, is on a branch `dev-<version>` (`main` holds the
+releases). It installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
+(`git lfs install`), since the layouts' images are stored in it; without it the install carries
+pointer files in their place and `ghg generate` says so. `--force` replaces an existing install:
+
+```bash
+pipx install --force 'git+https://github.com/wkusnierczyk/garmin-hero-generator@dev-0.2.0'
+```
 
 ## Use
 
@@ -35,12 +44,13 @@ The gallery is also on the web, for choosing a layout without the tool:
 from the layouts the tool has (a `--layouts` directory too) and opens it in the browser; `--out DIR`
 writes it elsewhere, `--no-open` leaves the browser alone.
 
-Fill a layout with a face's frames, one per slot, left to right:
+Fill a layout with a face's frames, one per slot, left to right (the output's directory must
+exist):
 
 ```bash
 ghg generate --layout 4b-white \
     --faces timeline.png distribution.png zones.png always-on.png \
-    -o store/lite/graphics/HeartrateTimeHero.png
+    -o HeartrateTimeHero.png
 ```
 
 A face is a screen capture at the display's size (416x416 for the epix Pro) or a full watch
@@ -52,31 +62,38 @@ Check the layouts: the metadata, the image's size, every screen inside the image
 right and not overlapping, and the preview (the layout filled with test cards) up to date:
 
 ```bash
-ghg check                              # every installed layout
-ghg check 4b-white --write-previews    # write the preview first, then check
+ghg check          # every installed layout
 ```
 
-`--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than the installed ones.
+`--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than
+the installed ones.
 
 ## Register a layout
 
 Adding a layout needs OpenCV, an optional extra that making heroes does not need:
 
 ```bash
-pipx install 'garmin-hero-generator[register] @ git+https://github.com/wkusnierczyk/garmin-hero-generator'
+uv tool install 'garmin-hero-generator[register]'
 ```
+
+or `pipx install --force 'garmin-hero-generator[register]'`: without `--force`, pipx leaves an
+existing install as it is, without OpenCV.
 
 Give it the image the model returned, the prompt that made it, and what the metadata needs:
 
 ```bash
-ghg register gemini-output.png --id 4b-white --watches 4 --device epix2pro47mm \
-    --prompt-file prompt.txt --description "four scattered, two near and two further back" \
+ghg register gemini-output.png --id 3a-white --watches 3 --device epix2pro47mm \
+    --prompt-file prompt.txt --description "three in a row, the middle one nearest" \
     --model "Gemini (neon)"
 ```
 
 It brings the image to 2:1 (at least 2000 px wide, on a plain background), finds each screen, maps
-the device's display onto it, and writes `layouts/4b-white/` (`--layouts DIR` for another place)
+the device's display onto it, and writes `layouts/3a-white/` (`--layouts DIR` for another place)
 with the image, `layout.json`, the prompt, and `preview.png`, the layout filled with test cards.
+The other commands read it with `--layouts layouts`: `ghg generate --layouts layouts --layout
+3a-white ...`, and `ghg check 3a-white --layouts layouts --write-previews` writes its preview again
+(after editing `layout.json` by hand, say) and checks it. `--write-previews` is for layouts being
+added; on the installed ones it would rewrite the package's own previews.
 `--roll LIMIT` is the roll limit the prompt set (15 by default); `--made-from ID` names the layout
 this one was edited from (a black twin's white one), whose roll limit it then takes. An existing
 layout is replaced only with `--force`.
