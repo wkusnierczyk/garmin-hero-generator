@@ -21,7 +21,9 @@ try:
 except ImportError:  # the optional extra
     raise GhgError(
         "register needs OpenCV, an optional extra: "
-        "pipx install 'garmin-hero-generator[register]' (or pip install it into the environment)"
+        "uv tool install 'garmin-hero-generator[register]', "
+        "pipx install --force 'garmin-hero-generator[register]', "
+        "or pip install it into the environment"
     ) from None
 
 from .conic import ellipse, from_ellipse, residuals, robust_fit
