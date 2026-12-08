@@ -8,5 +8,7 @@
   "display_radius": 208.0,
   "dark_disc_centre": [329.04, 445.79],
   "dark_disc_radius": 245.7,
-  "bezel_ring": [200, 305]
+  "bezel_ring": [200, 305],
+  "tick_ring_centre": [329.10, 446.34],
+  "tick_ring_radius": 228.85
 }

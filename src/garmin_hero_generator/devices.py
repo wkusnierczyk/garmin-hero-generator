@@ -21,6 +21,8 @@ class Device:
     dark_disc_centre: tuple[float, float]
     dark_disc_radius: float
     bezel_ring: tuple[float, float]
+    tick_ring_centre: tuple[float, float]
+    tick_ring_radius: float
     blank_path: Path
 
     def source_square(self, face_size: tuple[int, int]) -> list[tuple[float, float]]:
@@ -62,6 +64,8 @@ def load_devices(root: Path | None = None) -> dict[str, Device]:
             dark_disc_centre=tuple(data["dark_disc_centre"]),
             dark_disc_radius=float(data["dark_disc_radius"]),
             bezel_ring=tuple(data["bezel_ring"]),
+            tick_ring_centre=tuple(data["tick_ring_centre"]),
+            tick_ring_radius=float(data["tick_ring_radius"]),
             blank_path=path.parent / "blank.png",
         )
     return devices
