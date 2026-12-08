@@ -285,7 +285,8 @@ image's edge are background and are dropped.
 **Finding the mapping.** Measured in the spike (#5) on the owner's first layout. Matching
 features of the bezel, the method of the hand fix, fails on a blank layout: the model redraws the
 bezel too loosely for its details to match, and the fits came out 50 to 130 px wrong. What works
-uses the geometry instead, in two steps per slot.
+uses the geometry instead, in three steps per slot: the dark disc finds the screen and gives a
+first estimate, the roll is searched on it, and the drawn tick ring gives the final anchor.
 
 All geometry is in the continuous coordinates of [A layout on disk](#a-layout-on-disk): a point
 OpenCV reports at whole-number pixel indices (a contour point, say) is moved by +0.5 before use.
@@ -335,31 +336,58 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    flagged for the person to look at. A sigma scaled to the slot's size (6 · (a + b) / 2r0) is
    the obvious generalisation, untested.
 
-**The affine is not enough on steep watches.** A circle seen in perspective is still an exact
-ellipse, so the ellipse's close fit says nothing about perspective. Its error was simulated in
-review with the perspective test's camera (see [Tests](#tests)). The ellipse's centre is not the
-projected centre of the disc: the offset is about r² / f. With it, points inside a steeply tilted
-screen land 4.6 to 9.3 px off and its edge 1.3 to 2.8 px. On the spike's layout the owner judged
-the affine's result good by eye (2026-12-08). But the collection's steeper variants (`c`: pitch
-35, yaw 40) need better, so `register` corrects for perspective. A dense refinement (ECC over the
-bezel ring) was tried and diverged by 60 to 240 px on the model's redrawn bezel, so the
-correction is geometric too:
+3. **The anchor: the drawn tick ring** (spike #10). The thin bright ring the model draws inside
+   the dark area, of radius r_t = 228.85 centred at c_t = (329.10, 446.34) in the render (0.75
+   px from the display's centre), is the visible circle nearest the display's edge (208), and
+   what the eye compares the face against.
+   - **Rays.** 720 rays, evenly spaced in angle in the render, start at the display's centre and
+     cover radii r_t − 5 to r_t + 4.75 in 0.25 px steps. Each sample is mapped into the layout
+     through steps 1–2's map, so the rays are not evenly spaced in the layout. The layout is
+     blurred at sigma 0.8 and sampled bilinearly.
+   - **A ray finds the ring** when its brightest sample is at least 15 grey levels above the
+     median of that ray's samples. The ring's point is that brightest sample's layout position. A
+     ray that leaves the image finds nothing.
+   - **Coverage first.** If fewer than half the rays (360) find the ring, the slot keeps steps 1–2's
+     map, the dark-disc affine with step 2's roll, and is flagged. On `4b-white` the ring was found
+     on 65% to 89% of rays (slot 2 lowest), so small watches will come close to this limit. That is
+     only because the model draws the ring bolder than the render: the render's own ring, warped
+     to half size, is found on 12% to 25% of rays.
+   - **The fit.** A conic is fitted by least squares to the found points (Hartley-normalised:
+     centred, scaled to unit RMS distance). Each point's residual is the first-order distance
+     |pᵀCp| / ‖∇(pᵀCp)‖, in layout pixels. A point is dropped when its residual is at least
+     max(1.5 px, twice the 70th percentile of the kept points' residuals), and the conic is
+     refitted, four rounds in all; every found point is tested again each round, so a dropped
+     point can come back. The ellipse's centre e_t, semi-axes a_t ≥ b_t and angle θ_t
+     all come from that final conic.
+   - **The map.** The circle-to-ellipse affine of step 1, with the ring in place of the dark disc:
+     A_t(ρ) = R(θ_t) · diag(a_t / r_t, b_t / r_t) · R(ρ − θ_t), p_layout = A_t(ρ) · (p_ref − c_t) +
+     e_t. ρ is the one value for which A_t(ρ) · (0, −1) points the same way as steps 1–2's map's
+     12 o'clock direction, u = A(ρ₂) · (0, −1). With S = R(θ_t) · diag(a_t / r_t, b_t / r_t),
+     R(ρ − θ_t) · (0, −1) must be a positive multiple of v = S⁻¹ u (not merely parallel: the
+     opposite direction is the half turn). As R(φ) · (0, −1) = (sin φ, −cos φ), that is
+     ρ − θ_t = atan2(v_x, −v_y).
+   - **Background.** The ring lies inside the dark area, so the background should not reach it. That
+     holds on white (`4b-white`); on black it is untested, like the rest of the method
+     ([below](#registration)).
 
-- **Two concentric circles (the route to try first).** The images of two circles concentric in
-  the watch's plane fix the projected centre exactly: it is the pole of the vanishing line, which
-  the pair's generalised eigenvectors give. With the centre and the dark disc's ellipse, the plane
-  is rectified to a similarity, and the roll search fixes the rest, so the map is a full
-  homography. The second circle must be visible in a blank layout. Candidates: the thin grey tick
-  ring inside the dark area, which the model draws, and the bezel's outer edge. Which works is
-  found on `4b-white` before `register` is built.
-- **One circle and an assumed lens (if no second circle is reliable).** The prompt names the lens
-  (for example, a 50 mm lens on a full-frame camera, about 40 degrees across). A single ellipse
-  with a known focal length gives the plane's pose up to a two-fold ambiguity, which the bezel's
-  correlation settles.
+**Why an affine, and why the tick ring.** A circle seen in perspective is still an exact ellipse,
+whose centre is not the projected centre of the disc; for a real camera the offset is about
+r² / f. Two routes to a full homography were tried in spike #10 and dropped. The first used two
+concentric circles. Every candidate fits well on `4b-white` (median residual: dark edge
+0.11 to 0.19 px, tick ring 0.16 to 0.20, the bezel's outer edge 0.33 to 0.38), but the projected
+centre a pair implies swings by 5 to 15 px between pairs. The circles do not share a plane: the
+bezel stands above the glass and the inner bezel slopes. And their radii are close (tick to dark,
+0.93), so a pair amplifies small errors several times over. The second route, one circle and an
+assumed lens, rests on a camera that a model's drawing does not have. What a viewer sees is the
+face against the drawn ring, so the ring is the anchor. Anchored on it, the spread (p95 − p5) of
+the gap between the filled display's edge and the ring falls from 2.2 to 4.0 px to 1.5 to 2.2
+px on the four watches. Much of what is left is the ellipse's own anisotropy: the gap scales with
+the local axis. The dark-disc anchor's offset of 0.3 to 1.2 px was the narrowing the owner saw on
+slot 3's right side. A dense refinement (ECC over the bezel ring) had already diverged by 60 to
+240 px in spike #5.
 
-Either way the display's bounding square is carried through the map to give the slot's corners,
-so the layout format does not change. The affine stays as the first estimate, and as the whole
-answer on a watch tilted so little that the correction moves no corner by more than 0.5 px.
+The display's bounding square is carried through the map to give the slot's corners; the layout
+format does not change.
 
 **The spike's values**, as the builder's starting points:
 
@@ -372,9 +400,25 @@ answer on a watch tilted so little that the correction moves no corner by more t
 | r0 | the mean of the fitted semi-axes of the reference's own dark disc, at the same threshold |
 | the bezel ring | radius 200 to 305 in the render, centred on the display |
 | high-pass for the half-turn guard | blurred at sigma 1, minus a Gaussian blur at sigma 6 (render) and 4 (layout) |
+| the tick ring (reference) | measured on the render flattened on white, blurred at sigma 0.8: rays from the display's centre at 223 to 232.75, fitted as above; the centre from the conic, the radius the mean of its semi-axes. Circular to 0.16 px |
+| the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
+| the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
 
-`register` reports, per slot, the ellipse's fit, the roll, and both correlations. A slot it
-cannot register, or registers badly, gets its corners by hand (`--slot`).
+`register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
+the roll, both correlations, and a cross-check between the two anchors. The cross-check is the
+largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
+map and under the final map, over 720 points round the edge (point for point, not curve to
+curve). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A slot over 4 px is flagged: the ring
+or the disc has likely been found on something else. (A spread of the gap to the ring, measured on
+the final map, would only repeat the ring's own fit.) A slot it cannot register, or registers
+badly, gets its corners by hand (`--slot`).
+
+**The affine, for every variant.** The map is an affine for every layout, the steep variant `c`
+(pitch 35, yaw 40) included. Interior points may then sit a few pixels from where a true
+perspective would put them (4.6 to 9.3 px for a real 40 degree lens at those angles, simulated in
+review). Nothing in a blank layout shows where they should be, and the face's edge sits on the
+drawn ring. The preview judges each `c` layout by eye. If one looks wrong, the fallback is a
+screen marked for registration ([Approaches](#approaches-considered), 4) for that layout.
 
 **Measured on a white layout only.** On black, each screen is still closed off by its bezel and
 the background blobs touch the edge, but nothing has been tried: the first black layout is
@@ -413,7 +457,8 @@ library, and only whoever adds layouts needs one.
 src/garmin_hero_generator/data/devices/
   epix2pro47mm/
     device.json      name; display size and shape; in the reference render: the display's centre
-                     and radius, the dark disc's centre and radius, the bezel ring's inner and outer radius
+                     and radius, the dark disc's centre and radius, the tick ring's centre and radius,
+                     the bezel ring's inner and outer radius
     blank.png        the reference render with a black screen, its surroundings transparent
 ```
 
@@ -467,21 +512,35 @@ and the layouts drawn from it are committed to this public repository and shippe
   description), and `ghg prompt` with the description as an argument, piped, and over several lines.
 - Every stored layout: `ghg check`.
 - `register`, on synthetic layouts made by warping the reference render with **known affines**
-  (so the method can recover them exactly), with two watches touching and rolls of up to L − 3
-  either way: the corners found are within 0.5 px of the corners used.
-- **Perspective**: synthetic layouts rendered through a pinhole camera of 2000x1000 px with a 40
-  degree horizontal field of view (focal length 2747 px), the render's plane carrying the
-  watch, its dark disc 360 px across before tilt. The watch is placed in two positions: centred
-  at (1000, 500) and at (1700, 500). It is tilted to each (pitch, yaw) in (±30, 0), (0, ±35) and
-  (±35, ±40), with all four sign pairs for the last, and at rolls 0 and 15. Pitch turns about the
-  image's horizontal axis and yaw about its vertical one, positive tipping the top and the right
-  away from the camera. Measured: the display's edge as a curve (the largest distance from points
-  on the registered edge to the true edge), at most 1.5 px; and a grid of points inside the
-  display, point for point, at most 3 px. The affine alone fails this (see
-  [Registration](#registration)); the perspective correction must pass it.
-- `register` on the stored `4b-white`, the spike's layout: the corners stay within 1.5 px of those
-  committed with it, and none is flagged upside down. This, not the synthetic layouts (whose
-  texture matches exactly), is what tests the half-turn guard.
+  (so the method can recover them exactly), at scale 0.7 or more, with two watches touching and
+  rolls of up to L − 3 either way: the corners found are within 0.5 px of the corners used.
+- **The tick-ring anchor**:
+  - **The ring decides.** A synthetic layout whose watch is at scale 0.7 or more (the render's
+    own ring is too faint to be found at 0.5; see step 3), where the dark disc is grown by 4 px in
+    the render (an arc of 90 degrees painted screen-black outside it), while the ring keeps its
+    known affine. The final corners are within 0.5 px of that affine turned to step 2's 12
+    o'clock (the painted arc lies in the bezel ring step 2 correlates on, and moved the roll by
+    0.12 degree in review), and differ from steps 1–2's by more than 1 px. The growth moves steps 1–2's
+    corners by about 2.8 to 4.8 px, so the cross-check may flag the slot; the test does not
+    depend on it. (A 6 px growth shifts the first estimate by the whole ±5 px search window
+    and the ring's peak to its edge: 0.5 to 0.9 px off in review. The owner chose the smaller
+    growth over a wider window, which would reach a faint line at r ≈ 221.)
+  - **Fallback.** The ring painted screen-black on more than half the rays of one watch: that
+    slot keeps steps 1–2's map and is flagged.
+- `register` on the stored `4b-white`, the spike's layout: re-registered with the tick-ring anchor,
+  the corners stay within 1.5 px of spike #10's tick-anchored corners, and none is flagged. The
+  oracle is frozen here, and committed as a test fixture
+  (`tests/data/4b-white-tick-corners.json`) before `4b-white` is re-registered:
+
+  | slot | corners |
+  |:--|:--|
+  | 1 | `[[244.4, 442.6], [516.03, 357.65], [598.2, 655.28], [326.56, 740.23]]` |
+  | 2 | `[[663.17, 186.98], [860.71, 199.91], [841.9, 416.8], [644.36, 403.87]]` |
+  | 3 | `[[1056.42, 409.02], [1345.98, 430.66], [1324.89, 741.71], [1035.33, 720.07]]` |
+  | 4 | `[[1666.34, 270.64], [1859.64, 221.13], [1912.78, 433.51], [1719.49, 483.02]]` |
+
+  This, not the synthetic layouts (whose texture matches exactly), is what tests the half-turn
+  guard.
 
 ## Approaches considered
 
@@ -500,6 +559,10 @@ and the layouts drawn from it are committed to this public repository and shippe
    screen is what the owner asked for. Kept in reserve; the spike did not need it.
 5. **Bezel features and a homography**, the hand fix's method. Dropped after the spike: on a blank
    layout the bezel's redrawn details do not match (11 to 14 inliers, fits 50 to 130 px off).
+6. **A homography from two concentric circles, or from one circle and an assumed lens.** Dropped
+   after spike #10: the model's circles are not coplanar and too close in radius (centres
+   swinging 5 to 15 px), and a drawing has no lens to assume. The drawn tick ring as the affine's
+   anchor was chosen instead (owner, 2026-12-08).
 
 ## Order of work
 
@@ -518,8 +581,8 @@ and the layouts drawn from it are committed to this public repository and shippe
    code.
 2. **The package and the fill:** the skeleton, CI, the test card, `list`, `show`, `generate`,
    `devices`, `check`, with the spike's layout as the first stored one.
-3. **`register`**, with its perspective correction (first finding, on `4b-white`, which second
-   circle a blank layout shows reliably), and the preview gallery (`list --preview`, the Pages site).
+3. **`register`**, anchored on the tick ring (spike #10, 2026-12-08), re-registering `4b-white`
+   with it; and the preview gallery (`list --preview`, the Pages site).
 4. **`prompt`** and the template; the owner generates the first collection of layouts
    ([The first collection](#the-first-collection)), each registered, looked at and committed with
    its prompt.
