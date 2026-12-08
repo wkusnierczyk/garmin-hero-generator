@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .errors import GhgError
 
@@ -369,3 +369,78 @@ def register_image(image: Image.Image, device, watches: int, roll_limit: float, 
     slots = [register_slot(images, blob, device, roll_limit) for blob in blobs]
     centre = np.asarray(device.display_centre, float)
     return sorted(slots, key=lambda slot: float(slot.final.apply([centre])[0, 0]))
+
+
+MIN_WIDTH = 2000  # px, after 2:1
+PLAIN_TOLERANCE = 12  # grey levels, on every channel
+PLAIN_SHARE = 0.75  # of the border's pixels: a watch may touch an edge
+
+
+def _rgb(image: Image.Image) -> np.ndarray:
+    image = ImageOps.exif_transpose(image)
+    if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, (255, 255, 255))
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        return np.asarray(flat)
+    return np.asarray(image.convert("RGB"))
+
+
+def _margins(near: np.ndarray) -> tuple[int, int, int, int]:
+    """How many whole rows or columns of background there are at the top, bottom, left, right."""
+    rows, cols = near.all(axis=1), near.all(axis=0)
+
+    def run(flags) -> int:
+        return int(np.argmin(flags)) if not flags.all() else len(flags)
+
+    return run(rows), run(rows[::-1]), run(cols), run(cols[::-1])
+
+
+def normalise(image: Image.Image) -> tuple[Image.Image, tuple[int, int, int]]:
+    """The image brought to 2:1, evenly on both sides: trimmed where the background's margins
+    allow, padded with the background otherwise. Returns it, RGB, with the background colour."""
+    rgb = _rgb(image)
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]).astype(int)
+    background = tuple(int(v) for v in np.median(border, axis=0))
+    if (np.abs(border - background) <= PLAIN_TOLERANCE).all(axis=1).mean() < PLAIN_SHARE:
+        raise GhgError(
+            "the image's background is not plain: its edges must be one flat colour, as the"
+            " prompt asks"
+        )
+    near = (np.abs(rgb.astype(int) - background) <= PLAIN_TOLERANCE).all(axis=2)
+    top, bottom, left, right = _margins(near)
+    height, width = near.shape
+    pad = [0, 0, 0, 0]  # top, bottom, left, right
+    if width < 2 * height:
+        new_height = -(-width // 2)
+        cut = height - new_height
+        if top >= cut // 2 and bottom >= cut - cut // 2:
+            rgb = rgb[cut // 2 : cut // 2 + new_height]
+            pad[3] = 2 * new_height - width
+        else:
+            extra = 2 * height - width
+            pad[2:] = [extra // 2, extra - extra // 2]
+    elif width > 2 * height:
+        new_width = 2 * height
+        cut = width - new_width
+        if left >= cut // 2 and right >= cut - cut // 2:
+            rgb = rgb[:, cut // 2 : cut // 2 + new_width]
+        else:
+            new_height = -(-width // 2)
+            extra = new_height - height
+            pad[:2] = [extra // 2, extra - extra // 2]
+            pad[3] = 2 * new_height - width
+    if any(pad):
+        rgb = np.pad(rgb, ((pad[0], pad[1]), (pad[2], pad[3]), (0, 0)))
+        h, w = rgb.shape[:2]
+        rgb[: pad[0]] = background
+        rgb[h - pad[1] :] = background
+        rgb[:, : pad[2]] = background
+        rgb[:, w - pad[3] :] = background
+    out = Image.fromarray(np.ascontiguousarray(rgb))
+    if out.width < MIN_WIDTH:
+        raise GhgError(
+            f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
+            f" {MIN_WIDTH} px wide"
+        )
+    return out, background

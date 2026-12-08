@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from PIL import Image
 
 pytest.importorskip("cv2")
 
@@ -7,6 +8,7 @@ from synth import make_affine, paint_ring, synth_layout, true_corners
 
 from garmin_hero_generator import register as reg
 from garmin_hero_generator.devices import get_device
+from garmin_hero_generator.errors import GhgError
 
 DEVICE = get_device("epix2pro47mm")
 
@@ -142,3 +144,70 @@ def test_cross_check():
     a = reg.Affine(np.eye(2) * 0.8, np.array([100.0, 50.0]))
     b = reg.Affine(a.A, a.t + (3, 4))
     assert abs(reg.cross_check(a, b, DEVICE) - 5.0) < 1e-9
+
+
+def content(size, box, background=(255, 255, 255)):
+    """An image of the background with a black box (x0, y0, x1, y1) as its content."""
+    image = Image.new("RGB", size, background)
+    image.paste((0, 0, 0), box)
+    return image
+
+
+def test_normalise_trims_height():
+    out, background = reg.normalise(content((2400, 1350), (1000, 175, 1400, 1175)))
+    assert out.size == (2400, 1200) and background == (255, 255, 255)
+    assert np.asarray(out)[100:1100, 1000:1400].max() == 0  # the content, intact
+    assert (np.asarray(out) == 0).all(axis=2).sum() == 400 * 1000
+
+
+def test_normalise_pads_sides():
+    out, _ = reg.normalise(content((2400, 1350), (1000, 0, 1400, 1350)))
+    assert out.size == (2700, 1350)
+    assert (np.asarray(out) == 0).all(axis=2).sum() == 400 * 1350
+    assert np.asarray(out)[:, :150].min() == 255 and np.asarray(out)[:, -150:].min() == 255
+
+
+def test_normalise_trims_width():
+    out, _ = reg.normalise(content((2600, 1100), (500, 100, 2100, 1000)))
+    assert out.size == (2200, 1100)
+    assert (np.asarray(out) == 0).all(axis=2).sum() == 1600 * 900
+
+
+def test_normalise_pads_height():
+    out, _ = reg.normalise(content((2600, 1100), (0, 100, 2600, 1000)))
+    assert out.size == (2600, 1300)
+    assert (np.asarray(out) == 0).all(axis=2).sum() == 2600 * 900
+
+
+def test_normalise_odd_width():
+    out, _ = reg.normalise(content((2401, 1350), (1000, 175, 1400, 1175)))
+    assert out.size[0] == 2 * out.size[1] and out.size[0] >= 2401
+
+
+def test_normalise_too_small():
+    with pytest.raises(GhgError, match="2000"):
+        reg.normalise(content((1800, 900), (800, 300, 1000, 600)))
+
+
+def test_normalise_not_plain():
+    ramp = np.tile(np.linspace(0, 255, 2400).astype(np.uint8)[None, :, None], (1200, 1, 3))
+    with pytest.raises(GhgError, match="plain"):
+        reg.normalise(Image.fromarray(ramp))
+
+
+def test_normalise_modes():
+    base = content((2400, 1350), (1000, 175, 1400, 1175), (250, 250, 250))
+    expected = np.asarray(reg.normalise(base)[0])
+    for image in (
+        base.convert("RGBA"),
+        base.convert("P", palette=Image.Palette.ADAPTIVE, colors=8),
+        base.convert("L").convert("RGB"),
+    ):
+        assert np.array_equal(np.asarray(reg.normalise(image)[0]), expected)
+    assert np.array_equal(np.asarray(reg.normalise(base.convert("L"))[0]), expected)
+
+
+def test_blob_count_mismatch():
+    image = synth_layout(DEVICE, two_touching())
+    with pytest.raises(GhgError, match=r"found 2 screens .* says 3"):
+        reg.register_image(image, DEVICE, 3, 15, (255, 255, 255))
