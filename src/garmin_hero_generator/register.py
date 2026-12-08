@@ -24,7 +24,7 @@ except ImportError:  # the optional extra
         "pipx install 'garmin-hero-generator[register]' (or pip install it into the environment)"
     ) from None
 
-from .conic import from_ellipse, residuals
+from .conic import ellipse, from_ellipse, residuals, robust_fit
 
 THRESHOLD = 25  # grey level under which a pixel is dark
 MIN_AREA = 0.002  # of the image, for a screen blob
@@ -239,3 +239,133 @@ def roll_search(images: Images, blob: Blob, disc: Disc, device, roll_limit: floa
     rho = max(fine_scores, key=fine_scores.get)
     flipped = max((r + 180.0 for r in coarse), key=score)
     return RollResult(rho, fine_scores[rho], score(rho, True), score(flipped, True))
+
+
+@dataclass
+class TickResult:
+    affine: Affine | None  # None: the slot keeps steps 1-2's map
+    rays: int  # the rays that found the ring
+    kept: int = 0
+    residual: float = 0.0  # the kept points' median, px
+    reason: str = ""
+
+
+def _sample(image: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """Bilinear samples at continuous coordinates."""
+    m = (points - 0.5).astype(np.float32)
+    return cv2.remap(image, m[..., 0], m[..., 1], cv2.INTER_LINEAR)
+
+
+def tick_anchor(images: Images, first: Affine, device) -> TickResult:
+    """Step 3: the drawn tick ring found along rays mapped through steps 1-2's map, fitted with an
+    ellipse, and the circle-to-ellipse affine on it turned to ``first``'s 12 o'clock."""
+    height, width = images.layout.shape
+    angles = np.linspace(0, 2 * np.pi, TICK_RAYS, endpoint=False)
+    radii = device.tick_ring_radius + TICK_STEPS
+    cx, cy = device.display_centre
+    ref = np.stack(
+        [cx + np.outer(np.cos(angles), radii), cy + np.outer(np.sin(angles), radii)], axis=-1
+    )
+    rays = first.apply(ref.reshape(-1, 2)).reshape(ref.shape)
+    inside = (
+        (rays[..., 0].min(axis=1) >= 1)
+        & (rays[..., 1].min(axis=1) >= 1)
+        & (rays[..., 0].max(axis=1) <= width - 1)
+        & (rays[..., 1].max(axis=1) <= height - 1)
+    )
+    values = _sample(images.layout_tick, rays)
+    peak = values.argmax(axis=1)
+    contrast = values.max(axis=1) - np.median(values, axis=1)
+    found = inside & (contrast >= TICK_PEAK)
+    points = rays[np.flatnonzero(found), peak[found]]
+    count = int(found.sum())
+    if count < TICK_MIN_RAYS:
+        return TickResult(
+            None,
+            count,
+            reason=f"the tick ring was found on only {count} of "
+            f"{TICK_RAYS} rays (at least {TICK_MIN_RAYS} needed)",
+        )
+    conic, keep = robust_fit(points)
+    fitted = ellipse(conic)
+    if fitted is None:
+        return TickResult(None, count, reason="the tick ring's points do not fit an ellipse")
+    centre, a, b, theta = fitted
+    r_t = device.tick_ring_radius
+    s = rot(np.degrees(theta)) @ np.diag([a / r_t, b / r_t])
+    v = np.linalg.solve(s, first.A @ np.array([0.0, -1.0]))
+    A = s @ rot(np.degrees(np.arctan2(v[0], -v[1])))
+    affine = Affine(A, centre - A @ np.asarray(device.tick_ring_centre, float))
+    res = residuals(conic, points[keep])
+    return TickResult(affine, count, int(keep.sum()), float(np.median(res)))
+
+
+def _edge(device, n: int = 720) -> np.ndarray:
+    angles = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    (cx, cy), r = device.display_centre, device.display_radius
+    return np.c_[cx + r * np.cos(angles), cy + r * np.sin(angles)]
+
+
+def cross_check(a: Affine, b: Affine, device) -> float:
+    """The largest distance between the same point of the display's edge under the two maps."""
+    edge = _edge(device)
+    return float(np.linalg.norm(a.apply(edge) - b.apply(edge), axis=1).max())
+
+
+def corners(affine: Affine, device) -> list[list[float]]:
+    """The display's bounding square in the layout, clockwise from the top left."""
+    (cx, cy), r = device.display_centre, device.display_radius
+    square = [(cx - r, cy - r), (cx + r, cy - r), (cx + r, cy + r), (cx - r, cy + r)]
+    return [[round(float(x), 2), round(float(y), 2)] for x, y in affine.apply(square)]
+
+
+@dataclass
+class SlotResult:
+    disc: Disc
+    roll: RollResult
+    first: Affine  # steps 1-2
+    tick: TickResult
+    final: Affine
+    cross_check: float | None
+    corners: list[list[float]]
+    flags: list[str]
+
+
+def register_slot(images: Images, blob: Blob, device, roll_limit: float) -> SlotResult:
+    disc = dark_disc(blob, device)
+    roll = roll_search(images, blob, disc, device, roll_limit)
+    first = affine_for_roll(disc, device.dark_disc_radius, device.dark_disc_centre, roll.rho)
+    tick = tick_anchor(images, first, device)
+    flags = []
+    if roll.flagged:
+        flags.append(
+            f"the high-pass correlation prefers it upside down ({roll.high_flipped:.3f} against"
+            f" {roll.high:.3f}): check that its 12 o'clock is up"
+        )
+    if tick.affine is None:
+        final, check = first, None
+        flags.append(f"{tick.reason}; kept the dark disc's map")
+    else:
+        final, check = tick.affine, cross_check(first, tick.affine, device)
+        if check > CROSS_LIMIT:
+            flags.append(
+                f"the two anchors differ by {check:.2f} px (over {CROSS_LIMIT:g}): the ring or"
+                " the disc may have been found on something else"
+            )
+    return SlotResult(disc, roll, first, tick, final, check, corners(final, device), flags)
+
+
+def register_image(image: Image.Image, device, watches: int, roll_limit: float, background):
+    """Every slot of a layout image already brought to 2:1, left to right by its display's
+    centre. The number of screens found must be ``watches``."""
+    grey = to_grey(np.asarray(image.convert("RGB")))
+    blobs = find_screens(grey)
+    if len(blobs) != watches:
+        raise GhgError(
+            f"found {len(blobs)} screens where --watches says {watches}: each screen must be a"
+            " separate dark blob, whole and uncovered"
+        )
+    images = Images(grey, reference(device, background))
+    slots = [register_slot(images, blob, device, roll_limit) for blob in blobs]
+    centre = np.asarray(device.display_centre, float)
+    return sorted(slots, key=lambda slot: float(slot.final.apply([centre])[0, 0]))
