@@ -526,8 +526,17 @@ and the layouts drawn from it are committed to this public repository and shippe
   **(call)** Releases are GitHub releases with the wheel and the source distribution attached, and
   the package is also published on PyPI under the same name, so that the install line needs no URL.
   The name `garmin-hero-generator` is free on PyPI as of 2026-12-08.
-- **Release:** a tag `v<version>` on `main` builds, runs the tests and `ghg check`, and publishes.
-- **CI:** on Linux, for every push: lint, tests, `ghg check`, a build of the wheel, and an install
+- **Release:** a tag `v<version>` on `main` (`.github/workflows/release.yml`) checks that the tag
+  is on `main` and matches `pyproject.toml`, lints, runs the tests and `ghg check`, builds the wheel
+  and the sdist (refusing files not named after the tag), smoke-tests the installed wheel, and
+  attaches both to a **draft** GitHub release. Publishing the draft, with the notes written in the
+  release PR, publishes to PyPI by trusted publishing, from the environment `pypi`, which admits
+  `v*` tags only: the files of that tag build's own artifact, and only if the release's files have
+  the same SHA-256, so that nothing built elsewhere reaches PyPI. A draft, because PyPI cannot take
+  a version back; it is published within the artifact's 90 days, or tagged again. Work for a release goes through `dev-<version>`, as in the faces (the
+  family's release runbook): its issues are labelled `release:<version>`, every PR targets the
+  branch, the release PR is its last, and the owner fast-forwards `main` to it before the tag.
+- **CI:** on Linux, for pushes to `main` and `dev-*` and for every pull request: lint, tests, `ghg check`, a build of the wheel, and an install
   of that wheel followed by `ghg list` and a `ghg generate` on a stored layout.
 - **Platforms:** macOS and Linux.
 
@@ -615,12 +624,14 @@ and the layouts drawn from it are committed to this public repository and shippe
    `devices`, `check`, with the spike's layout as the first stored one.
 3. **`register`**, anchored on the tick ring (spike #10, 2026-12-08), re-registering `4b-white`
    with it; and the preview gallery (`list --preview`, the Pages site).
-4. **`prompt`** and the template; the owner generates the first collection of layouts
+4. **Release 0.1.0**, with `4b-white` as its one layout: the tool does its job, and the wheel carries
+   the layouts' images, so installing it needs no Git LFS. Moved ahead of the collection by the
+   owner, 2026-12-08. Then, outside this repository: each face's `make hero` can call
+   `ghg generate`.
+5. **`prompt`** and the template; the owner generates the first collection of layouts
    ([The first collection](#the-first-collection)), each registered, looked at and committed with
-   its prompt.
-5. **Release 0.1.0.** Then, outside this repository: each face's `make hero` calls `ghg generate`,
-   the playbook's hero recipe becomes "pick a layout, fill it", and
-   `wkusnierczyk/garmin-watch-faces#55` closes.
+   its prompt; released as 0.2.0, since the layouts ship with the version. Then the playbook's hero
+   recipe becomes "pick a layout, fill it", and `wkusnierczyk/garmin-watch-faces#55` closes.
 
 Steps only the owner can do: running the prompts in an image model, judging the layouts and the
 filled heroes by eye, and setting up publishing to PyPI.
