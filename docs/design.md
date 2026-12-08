@@ -70,7 +70,7 @@ ghg show <layout>
 ghg generate --layout <id> --faces <image>... [-o hero.png] [--size 1440x720]
 ghg prompt [<description>] --watches N [--device ID] [limits and canvas options]
 ghg register <image> --id <id> --watches N --device <id> --prompt-file <file>
-             [--made-from <layout>] [--layouts <dir>]
+             [--roll D] [--made-from <layout>] [--layouts <dir>]
 ghg check [<layout>...]
 ghg devices
 ghg reference [--device ID] [--background ...] [-o blank.png]
@@ -270,39 +270,42 @@ the face.
 
 **Finding the watches.** Each watch is found by its screen. No screen is ever covered (the prompt
 forbids it, and `register` checks it), so each shows as a separate large dark blob, however the
-cases, straps and shadows touch or tuck. Each blob gives a window around it, and matching is done
-within that window, so that features of one watch are never matched to another. The number of blobs
+cases, straps and shadows touch or tuck. Each blob gives a window around it, and each slot is
+registered within its own window, so one watch is never fitted to another. The number of blobs
 must equal `--watches`, which `register` requires: the prompt is free text, and an edit prompt
 may not state the count at all. On a black background the background is
 dark too, but each screen stays a separate blob, closed off by its bezel; blobs that touch the
 image's edge are background and are dropped.
 
-**Finding the mapping.** The method is the one that worked by hand: SIFT features of the device's
-reference render are matched to the watch, and a RANSAC homography maps the render onto it. The
-display's bounding square, known from the device's metadata, is carried through that homography to
-give the slot's corners. Only features on the bezel ring are used: the bezel lies in the display's
-plane, while the strap, the lugs, the buttons and the case walls do not, and at 30 degrees of tilt
-they would pull a homography off.
+**Finding the mapping.** Measured in the spike (#5) on the owner's first layout. Matching
+features of the bezel, the method of the hand fix, fails on a blank layout: the model redraws the
+bezel too loosely for its details to match, and the fits came out 50 to 130 px wrong. What works
+uses the geometry instead, in two steps per slot:
 
-**Not proven yet.** The hand fix matched a frame against a hero that already had the face drawn on
-its screens, and the face's own features were among the matches. A blank layout offers the bezel
-only, and the model is known to garble the bezel's small labels. The first piece of work is a spike
-that tests this on one real blank layout (see [Order of work](#order-of-work)).
+1. **The dark disc's ellipse.** On this device the inner bezel is as black as the screen, so the
+   dark blob is the screen and the inner bezel together, a circle of radius 245.7 in the render,
+   centred within about a pixel of the display. Its edge in the layout is a sharp ellipse, many
+   points long, and an ellipse fitted to it fixes an affine map from the reference's circle onto it,
+   up to one free parameter: the roll, how far the watch is turned in the picture. In the spike the
+   fitted edge was off by 1.0 px at the median and 2.8 px at worst, on every slot.
+2. **The roll, searched around upright.** Each candidate roll warps the reference's bezel ring
+   (radius 200 to 305 in the render) onto the layout, and the one whose grey levels correlate best
+   with the layout's wins, searched in 1 degree steps and refined to 0.1. The search covers only
+   rolls within `--roll` degrees of upright (default 25: the prompt's limit of 15, with a margin),
+   never the half turn: the bezel's light and shade look much the same upside down, and a free
+   search put two of the four watches upside down. Within that window, every test card's arrow
+   landed on the 12 o'clock tick.
 
-If the bezel's features alone do not register well enough, the fallbacks, in order:
+The map is an affine, not a full homography. A watch is small against its distance from the
+camera, so perspective across one screen is a fraction of a pixel at these sizes, and the ellipse
+fits as closely as it does. A dense refinement to a full homography (ECC over the bezel ring) was
+tried and diverged by 60 to 240 px on the model's redrawn bezel; it is not used. The display's
+bounding square is carried through the map to give the slot's corners, so the layout format is
+unchanged and a homography stays possible later.
 
-1. **The dark disc's edge as a further constraint.** On this device the inner bezel is as black as
-   the screen, so a blank screen has no outline of its own: the dark blob is the screen and the inner
-   bezel together, a circle 492 px across in the render, concentric with the display of 416. Its
-   edge in the layout is a sharp curve, many points long. The homography is refined so that it maps
-   that circle (its radius kept in the device's metadata) onto those edge points while still mapping
-   the feature matches it has onto theirs. The circle is mapped through the homography, never the
-   ellipse scaled: perspective does not keep concentric circles concentric, and an ellipse scaled by
-   416/492 would put the display off by several pixels. A circle's image fixes only five of the
-   homography's eight degrees of freedom, so this still needs a few good feature matches (at least
-   three, spread round the bezel) to fix the roll and the rest. With fewer, the slot is not
-   registered automatically.
-2. **Corners given by hand** with `--slot`, which the format already allows.
+`register` reports, per slot, the ellipse's fit and the correlation at the chosen roll and at the
+best upside-down roll; an upside-down score above the upright one is flagged for the person to
+look at. A slot it cannot register, or registers badly, gets its corners by hand (`--slot`).
 
 **The check that matters** is the preview: a test card (a grid, a ring at the display's edge, the
 slot's number, an arrow to 12 o'clock) filled into every slot. A slot that is off shows as a ring
@@ -391,7 +394,11 @@ and the layouts drawn from it are committed to this public repository and shippe
   description), and `ghg prompt` with the description as an argument, piped, and over several lines.
 - Every stored layout: `ghg check`.
 - `register`, on a synthetic layout made by warping the reference render to known corners, with
-  two watches touching: the corners found are within 1.5 px of the corners used.
+  two watches touching and rolls up to the limit either way: the corners found are within 1.5 px of
+  the corners used, and none is upside down. One synthetic watch with mild perspective bounds the
+  affine's error.
+- `register` on the stored `4b-white`, the spike's layout: the corners stay within 1.5 px of those
+  committed with it.
 
 ## Approaches considered
 
@@ -407,11 +414,15 @@ and the layouts drawn from it are committed to this public repository and shippe
    a given layout.
 4. **Screens marked for registration** (a coloured target on each screen instead of black). More
    certain to register, but the model redraws targets as loosely as it redraws faces, and a blank
-   screen is what the owner asked for. Kept in reserve should the spike fail.
+   screen is what the owner asked for. Kept in reserve; the spike did not need it.
+5. **Bezel features and a homography**, the hand fix's method. Dropped after the spike: on a blank
+   layout the bezel's redrawn details do not match (11 to 14 inliers, fits 50 to 130 px off).
 
 ## Order of work
 
-1. **Spike: one blank layout, registered on the bezel alone.** The owner generates `4b-white` with
+1. **Spike: one blank layout, registered on the bezel alone** (#5, run 2026-12-08: the bezel's
+   features failed and the ellipse with an upright roll search works; see
+   [Registration](#registration)). The owner generates `4b-white` with
    a first prompt; registration is tried on it and Heartrate Time's frames are filled in. It
    **passes** if, on every slot of the layout at its full size, the test card's ring sits within
    1.5 px of evenly inside the bezel all the way round, and the owner finds the filled hero
