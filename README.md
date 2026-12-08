@@ -75,8 +75,9 @@ with the image, `layout.json`, the prompt, and `preview.png`, the layout filled 
 this one was edited from (a black twin's white one), whose roll limit it then takes. An existing
 layout is replaced only with `--force`.
 
-It prints, for each slot, how well the screen's ellipses fitted, the roll it found, and how far the
-two estimates of the display (the dark disc's and the drawn tick ring's) agree. A slot it doubts is
+It prints, for each slot, how well the screen's ellipses fitted, the roll it found, how far the
+two estimates of the display (the dark disc's and the drawn tick ring's) agree, and how far the
+bezel's ticks and lettering turned the roll at the end. A slot it doubts is
 named in a warning. **Look at the preview** before committing a layout: each test card's green ring
 should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A slot that is off, or
 a screen it did not find, can be given by hand, its four corners read off the written `layout.png`,

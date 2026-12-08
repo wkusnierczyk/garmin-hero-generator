@@ -306,6 +306,64 @@ def tick_anchor(images: Images, first: Affine, device) -> TickResult:
     return TickResult(affine, count, int(keep.sum()), float(np.median(res)))
 
 
+FACE_BAND = (
+    205.0,
+    285.0,
+)  # reference px from the display's centre: ticks and lettering, inside the lugs
+TURN_STEP = 0.25  # degrees
+TURN_LIMIT = 30.0  # degrees either way; the ticks repeat every 60
+TURN_MIN_NCC = 0.3
+
+
+@dataclass
+class TurnResult:
+    degrees: float  # clockwise, about the display's centre in the reference
+    ncc: float
+
+
+def _unroll(image: np.ndarray, affine: Affine | None, centre) -> np.ndarray:
+    """The band FACE_BAND around ``centre`` (reference coordinates), one column per TURN_STEP
+    clockwise from 12 o'clock, sampled from ``image`` through ``affine`` (none: the reference)."""
+    angles = np.radians(np.arange(0.0, 360.0, TURN_STEP))
+    radii = np.arange(*FACE_BAND, 0.5)
+    cx, cy = centre
+    points = np.stack(
+        [cx + np.outer(radii, np.sin(angles)), cy - np.outer(radii, np.cos(angles))], axis=-1
+    )
+    if affine is not None:
+        points = affine.apply(points.reshape(-1, 2)).reshape(points.shape)
+    return _sample(image, points)
+
+
+def turn_search(images: Images, affine: Affine, device) -> TurnResult:
+    """Step 4: the turn about the display's centre that best matches the bezel face's marks under
+    ``affine`` to the reference's, by high-pass correlation of the two unrolled bands."""
+    centre = device.tick_ring_centre
+    ref = _unroll(images.ref_high, None, centre)
+    layout = _unroll(images.layout_high, affine, centre)
+    ref = ref - ref.mean()
+    layout = layout - layout.mean()
+    norm = np.sqrt((ref * ref).sum() * (layout * layout).sum()) + 1e-9
+    steps = round(TURN_LIMIT / TURN_STEP)
+    shifts = np.arange(-steps, steps + 1)
+    scores = np.array([float((ref * np.roll(layout, -k, axis=1)).sum() / norm) for k in shifts])
+    i = int(scores.argmax())
+    offset = 0.0
+    if 0 < i < len(scores) - 1:  # the parabola through the peak and its neighbours
+        left, mid, right = scores[i - 1 : i + 2]
+        curve = left - 2 * mid + right
+        if curve < 0:
+            offset = 0.5 * (left - right) / curve
+    return TurnResult(float((shifts[i] + offset) * TURN_STEP), float(scores[i]))
+
+
+def turned(affine: Affine, degrees: float, centre) -> Affine:
+    """``affine`` after turning the reference by ``degrees`` clockwise about ``centre``."""
+    A = affine.A @ rot(degrees)
+    c = np.asarray(centre, float)
+    return Affine(A, affine.A @ c + affine.t - A @ c)
+
+
 def _edge(device, n: int = 720) -> np.ndarray:
     angles = np.linspace(0, 2 * np.pi, n, endpoint=False)
     (cx, cy), r = device.display_centre, device.display_radius
@@ -331,6 +389,7 @@ class SlotResult:
     roll: RollResult
     first: Affine  # steps 1-2
     tick: TickResult
+    turn: TurnResult  # step 4
     final: Affine
     cross_check: float | None
     corners: list[list[float]]
@@ -349,16 +408,23 @@ def register_slot(images: Images, blob: Blob, device, roll_limit: float) -> Slot
             f" {roll.high:.3f}): check that its 12 o'clock is up"
         )
     if tick.affine is None:
-        final, check = first, None
+        anchored, check = first, None
         flags.append(f"{tick.reason}; kept the dark disc's map")
     else:
-        final, check = tick.affine, cross_check(first, tick.affine, device)
+        anchored, check = tick.affine, cross_check(first, tick.affine, device)
         if check > CROSS_LIMIT:
             flags.append(
                 f"the two anchors differ by {check:.2f} px (over {CROSS_LIMIT:g}): the ring or"
                 " the disc may have been found on something else"
             )
-    return SlotResult(disc, roll, first, tick, final, check, corners(final, device), flags)
+    turn = turn_search(images, anchored, device)
+    final = turned(anchored, turn.degrees, device.tick_ring_centre)
+    if turn.ncc < TURN_MIN_NCC or abs(turn.degrees) >= TURN_LIMIT:
+        flags.append(
+            f"the bezel's marks fix the roll poorly (turned {turn.degrees:+.2f}°, correlation"
+            f" {turn.ncc:.3f}): check that the arrow points to its 12 o'clock"
+        )
+    return SlotResult(disc, roll, first, tick, turn, final, check, corners(final, device), flags)
 
 
 def register_image(
