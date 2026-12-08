@@ -21,10 +21,14 @@ The command is `ghg`, or `garmin-hero-generator` in full. The layouts come with 
 version's layouts are the ones it was released with; the
 [releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
 
-An unreleased version installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
+The next release's work, while it is under way, is on a branch `dev-<version>` (`main` holds the
+releases). It installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
 (`git lfs install`), since the layouts' images are stored in it; without it the install carries
-pointer files in their place and `ghg generate` says so:
-`pipx install git+https://github.com/wkusnierczyk/garmin-hero-generator`.
+pointer files in their place and `ghg generate` says so. `--force` replaces an existing install:
+
+```bash
+pipx install --force 'git+https://github.com/wkusnierczyk/garmin-hero-generator@dev-0.2.0'
+```
 
 ## Use
 
@@ -58,13 +62,11 @@ Check the layouts: the metadata, the image's size, every screen inside the image
 right and not overlapping, and the preview (the layout filled with test cards) up to date:
 
 ```bash
-ghg check                                          # every installed layout
-ghg check 3a-white --layouts layouts --write-previews   # write the preview first, then check
+ghg check          # every installed layout
 ```
 
 `--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than
-the installed ones. `--write-previews` is for layouts being added; on the installed ones it would
-rewrite the package's own previews.
+the installed ones.
 
 ## Register a layout
 
@@ -89,7 +91,9 @@ It brings the image to 2:1 (at least 2000 px wide, on a plain background), finds
 the device's display onto it, and writes `layouts/3a-white/` (`--layouts DIR` for another place)
 with the image, `layout.json`, the prompt, and `preview.png`, the layout filled with test cards.
 The other commands read it with `--layouts layouts`: `ghg generate --layouts layouts --layout
-3a-white ...`.
+3a-white ...`, and `ghg check 3a-white --layouts layouts --write-previews` writes its preview again
+(after editing `layout.json` by hand, say) and checks it. `--write-previews` is for layouts being
+added; on the installed ones it would rewrite the package's own previews.
 `--roll LIMIT` is the roll limit the prompt set (15 by default); `--made-from ID` names the layout
 this one was edited from (a black twin's white one), whose roll limit it then takes. An existing
 layout is replaced only with `--force`.
