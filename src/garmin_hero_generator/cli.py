@@ -7,6 +7,7 @@ import datetime
 import math
 import re
 import sys
+import webbrowser
 from pathlib import Path
 
 from PIL import Image
@@ -16,6 +17,7 @@ from .check import check_and_report, check_layout, write_preview
 from .devices import get_device, load_devices
 from .errors import GhgError
 from .fill import compose, load_face, parse_size
+from .gallery import default_out, write_gallery
 from .geometry import apply, homography
 from .layouts import (
     convex_clockwise,
@@ -47,14 +49,25 @@ def _layouts_option(parser) -> None:
 
 
 def cmd_list(args: argparse.Namespace) -> int:
+    if not args.preview and (args.out is not None or args.no_open):
+        raise GhgError("--out and --no-open go with --preview")
     layouts, broken = find_layouts(args.layouts)
     for directory, message in broken:
         warn(f"skipped {directory.name}: {message}")
-    for layout in layouts:
-        if args.watches is not None and len(layout.slots) != args.watches:
-            continue
-        if args.device is not None and layout.device != args.device:
-            continue
+    chosen = [
+        layout
+        for layout in layouts
+        if (args.watches is None or len(layout.slots) == args.watches)
+        and (args.device is None or layout.device == args.device)
+    ]
+    if args.preview:
+        out = Path(args.out) if args.out is not None else default_out()
+        page = write_gallery(chosen, out)
+        print(f"wrote {page}")
+        if not args.no_open:
+            webbrowser.open(page.resolve().as_uri())
+        return 0
+    for layout in chosen:
         n = len(layout.slots)
         print(f"{layout.id:<10} {n:>2}  {layout.device:<13} {layout.description}")
     return 0
@@ -64,6 +77,17 @@ def add_list(subparsers) -> None:
     parser = subparsers.add_parser("list", help="list the layouts")
     parser.add_argument("--watches", type=int, metavar="N", help="only layouts of N watches")
     parser.add_argument("--device", metavar="ID", help="only layouts of this device")
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="write a gallery page of the layouts and open it in the browser",
+    )
+    parser.add_argument(
+        "--out",
+        metavar="DIR",
+        help="where --preview writes the page (default: ghg-gallery in the temporary directory)",
+    )
+    parser.add_argument("--no-open", action="store_true", help="with --preview: do not open it")
     _layouts_option(parser)
     parser.set_defaults(func=cmd_list)
 

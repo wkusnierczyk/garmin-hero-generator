@@ -27,7 +27,13 @@ The command is `ghg`, or `garmin-hero-generator` in full.
 ghg devices        # the watch models the tool knows, with their display size
 ghg list           # the layouts: id, watches, device, description (--watches N, --device ID)
 ghg show 4b-white  # one layout's slots, left to right, with their relative sizes
+ghg list --preview # a gallery page of the layouts, each blank and filled with test cards
 ```
+
+The gallery is also on the web, for choosing a layout without the tool:
+<https://wkusnierczyk.github.io/garmin-hero-generator/>. `ghg list --preview` builds the same page
+from the layouts the tool has (a `--layouts` directory too) and opens it in the browser; `--out DIR`
+writes it elsewhere, `--no-open` leaves the browser alone.
 
 Fill a layout with a face's frames, one per slot, left to right:
 
