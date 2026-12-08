@@ -311,14 +311,20 @@ FACE_BAND = (
     285.0,
 )  # reference px from the display's centre: ticks and lettering, inside the lugs
 TURN_STEP = 0.25  # degrees
-TURN_LIMIT = 30.0  # degrees either way; the ticks repeat every 60
-TURN_MIN_NCC = 0.3
+TURN_LIMIT = 20.0  # degrees either way; the hour marks repeat every 30
+TURN_APART = 3.0  # degrees: a rival peak is at least this far from the best
+TURN_MIN_GAP = 0.01  # the best score over the best rival's
 
 
 @dataclass
 class TurnResult:
-    degrees: float  # clockwise, about the display's centre in the reference
+    degrees: float  # clockwise, about the tick ring's centre in the reference
     ncc: float
+    gap: float  # how far the best score stands above the best rival's
+
+    @property
+    def doubtful(self) -> bool:
+        return self.gap < TURN_MIN_GAP or abs(self.degrees) >= TURN_LIMIT - TURN_STEP
 
 
 def _unroll(image: np.ndarray, affine: Affine | None, centre) -> np.ndarray:
@@ -336,25 +342,29 @@ def _unroll(image: np.ndarray, affine: Affine | None, centre) -> np.ndarray:
 
 
 def turn_search(images: Images, affine: Affine, device) -> TurnResult:
-    """Step 4: the turn about the display's centre that best matches the bezel face's marks under
-    ``affine`` to the reference's, by high-pass correlation of the two unrolled bands."""
+    """Step 4: the turn about the tick ring's centre that best matches the bezel face's marks under
+    ``affine`` to the reference's, by high-pass correlation of the two unrolled bands. Each radius
+    is taken about its own mean, so what looks the same at every angle (the display's edge, the
+    ring's circle) does not count."""
     centre = device.tick_ring_centre
     ref = _unroll(images.ref_high, None, centre)
     layout = _unroll(images.layout_high, affine, centre)
-    ref = ref - ref.mean()
-    layout = layout - layout.mean()
+    ref = ref - ref.mean(axis=1, keepdims=True)
+    layout = layout - layout.mean(axis=1, keepdims=True)
     norm = np.sqrt((ref * ref).sum() * (layout * layout).sum()) + 1e-9
     steps = round(TURN_LIMIT / TURN_STEP)
     shifts = np.arange(-steps, steps + 1)
     scores = np.array([float((ref * np.roll(layout, -k, axis=1)).sum() / norm) for k in shifts])
     i = int(scores.argmax())
+    rivals = np.abs(shifts - shifts[i]) * TURN_STEP > TURN_APART
+    gap = float(scores[i] - scores[rivals].max())
     offset = 0.0
     if 0 < i < len(scores) - 1:  # the parabola through the peak and its neighbours
         left, mid, right = scores[i - 1 : i + 2]
         curve = left - 2 * mid + right
         if curve < 0:
             offset = 0.5 * (left - right) / curve
-    return TurnResult(float((shifts[i] + offset) * TURN_STEP), float(scores[i]))
+    return TurnResult(float((shifts[i] + offset) * TURN_STEP), float(scores[i]), gap)
 
 
 def turned(affine: Affine, degrees: float, centre) -> Affine:
@@ -419,10 +429,15 @@ def register_slot(images: Images, blob: Blob, device, roll_limit: float) -> Slot
             )
     turn = turn_search(images, anchored, device)
     final = turned(anchored, turn.degrees, device.tick_ring_centre)
-    if turn.ncc < TURN_MIN_NCC or abs(turn.degrees) >= TURN_LIMIT:
+    if turn.doubtful:
         flags.append(
-            f"the bezel's marks fix the roll poorly (turned {turn.degrees:+.2f}°, correlation"
-            f" {turn.ncc:.3f}): check that the arrow points to its 12 o'clock"
+            f"the bezel's marks fix the roll poorly (turned {turn.degrees:+.2f}°, best by"
+            f" {turn.gap:.3f}): check that the arrow points to its 12 o'clock"
+        )
+    if abs(twelve(final.A)) > roll_limit + ROLL_MARGIN:
+        flags.append(
+            f"its 12 o'clock is at {twelve(final.A):+.1f}°, beyond the roll limit"
+            f" {roll_limit:g} and {ROLL_MARGIN:g} more: check that the arrow points to it"
         )
     return SlotResult(disc, roll, first, tick, turn, final, check, corners(final, device), flags)
 

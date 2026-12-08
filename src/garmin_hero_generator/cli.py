@@ -224,7 +224,10 @@ def _report(k: int, slot, hand: bool) -> str:
             f" the anchors agree to {slot.cross_check:.2f} px"
         )
     turn = slot.turn
-    return f"{text}; turned {turn.degrees:+.2f}° by the bezel's marks (correlation {turn.ncc:.3f})"
+    return (
+        f"{text}; turned {turn.degrees:+.2f}° by the bezel's marks (correlation {turn.ncc:.3f},"
+        f" best by {turn.gap:.3f})"
+    )
 
 
 MAX_ROLL = 170.0  # so that the searched window, 10 more, stays within a half turn

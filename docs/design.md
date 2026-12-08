@@ -379,15 +379,21 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    help: the lighting still decides, and the roll runs to the window's edge. The bezel face's
    marks, the ticks and the lettering, do fix it. The band of radius 205 to 285 around c_t, high-passed
    as for the guard, is unrolled from the render and, through step 3's map, from the layout: one
-   column per 0.25 degree clockwise from 12 o'clock, rows every 0.5 px. The two are compared by
-   normalised correlation at every circular shift within ±30 degrees (the ticks repeat every 60),
-   and a parabola through the best score and its neighbours gives the turn to a fraction of a
-   step. The final map is step 3's (or steps 1–2's, where step 3 fell back) after turning the
-   render by that much about c_t. A turn at the ±30 limit, or a best correlation under 0.3, is
-   flagged. On `4b-white` the turns are about 10 degrees on slots 1 and 4 and under 1 on slots 2
-   and 3, and the tick band alone (radius 206 to 222) agrees with the whole face to 0.5 degree.
-   Steps 2 and 3 stay as they are: step 3's rays need a first map, and step 2's guard keeps the
-   watch the right way up, beyond step 4's ±30 degrees.
+   column per 0.25 degree clockwise from 12 o'clock, rows every 0.5 px. Each row is taken about
+   its own mean: about half of each band (the display's edge, the ring's circle) looks the same
+   at every angle and would otherwise lift every score to about 0.4. The two are compared by
+   normalised correlation at every circular shift within ±20 degrees (the hour marks repeat every
+   30, and at ±30 slot 3's alias scored within 0.006 of the right answer), and a parabola through
+   the best score and its neighbours gives the turn to a fraction of a step. The final map is
+   step 3's (or steps 1–2's, where step 3 fell back) after turning the render by that much about
+   c_t. A slot is flagged when the best score stands less than 0.01 above the best more than 3
+   degrees from it, when the turn reaches the ±20 limit, or when the final 12 o'clock lies
+   beyond the roll limit and 10. On `4b-white` the turns are about 10 degrees on slots 1 and 4
+   and under 1 on slots 2 and 3, each best by 0.024 to 0.082; the tick band alone (radius 206 to
+   222) agrees with the whole face to 0.5 degree. A synthetic face with its lettering painted out
+   still turns right on its ticks; with the whole face painted out it is flagged. Steps 2 and 3
+   stay as they are: step 3's rays need a first map, and step 2's guard keeps the watch the right
+   way up, beyond step 4's ±20 degrees.
 
 **Why an affine, and why the tick ring.** A circle seen in perspective is still an exact ellipse,
 whose centre is not the projected centre of the disc; for a real camera the offset is about
@@ -422,14 +428,15 @@ format does not change.
 | the tick ring (reference) | measured on the render flattened on white, blurred at sigma 0.8: rays from the display's centre at 223 to 232.75, fitted as above; the centre from the conic, the radius the mean of its semi-axes. Circular to 0.16 px |
 | the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
-| the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed; 0.25 degree columns, shifts within ±30 degrees, a parabola at the peak; flagged under 0.3 or at the limit |
+| the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, at the limit, or past the roll window |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
 the roll, both correlations, a cross-check between the two anchors, and step 4's turn with its
 correlation. The cross-check is the
 largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
-map and under the final map, over 720 points round the edge (point for point, not curve to
-curve). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A slot over 4 px is flagged: the ring
+map and under step 3's map, before step 4's turn, over 720 points round the edge (point for
+point, not curve to curve; after the turn it would measure the turn, about 36 px on slots 1 and
+4). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A slot over 4 px is flagged: the ring
 or the disc has likely been found on something else. (A spread of the gap to the ring, measured on
 the final map, would only repeat the ring's own fit.) A slot it cannot register, or registers
 badly, gets its corners by hand (`--slot`).
