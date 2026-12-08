@@ -536,8 +536,11 @@ and the layouts drawn from it are committed to this public repository and shippe
   a version back; it is published within the artifact's 90 days, or tagged again. Work for a release goes through `dev-<version>`, as in the faces (the
   family's release runbook): its issues are labelled `release:<version>`, every PR targets the
   branch, the release PR is its last, and the owner fast-forwards `main` to it before the tag.
-- **CI:** on Linux, for pushes to `main` and `dev-*` and for every pull request: lint, tests, `ghg check`, a build of the wheel, and an install
-  of that wheel followed by `ghg list` and a `ghg generate` on a stored layout.
+- **CI:** on Linux, for pushes to `main` and `dev-*` and for every pull request: lint, tests,
+  `ghg check`, a build of the wheel and the sdist, an install of that wheel followed by `ghg list`
+  and a `ghg generate` on a stored layout, and the sdist's own tests against that install. A second
+  job runs the tests and `ghg check` on the declared minimums: Python 3.10, Pillow 10.1, numpy 1.24,
+  OpenCV 4.8 (#9).
 - **Platforms:** macOS and Linux.
 
 ### Tests
