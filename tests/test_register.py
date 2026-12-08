@@ -69,20 +69,6 @@ def test_guard_flags_half_turn():
     assert result.flagged
 
 
-def turned(truth, target_twelve, centre):
-    """``truth`` turned about ``centre`` (reference coordinates) until its 12 o'clock is
-    ``target_twelve``: the same image of a circle about ``centre``, another roll."""
-    delta = 0.0
-    for _ in range(50):
-        a = truth.A @ reg.rot(delta)
-        error = (target_twelve - reg.twelve(a) + 180) % 360 - 180
-        if abs(error) < 1e-10:
-            break
-        delta += error
-    c = np.asarray(centre, float)
-    return reg.Affine(a, truth.A @ c + truth.t - a @ c)
-
-
 def test_known_affines():
     truths = two_touching()
     image = synth_layout(DEVICE, truths)
@@ -99,10 +85,93 @@ def test_ring_decides():
         DEVICE, [truth], paint=lambda rgba, k: paint_ring(rgba, d, r0 - 1, r0 + 4, 45, 135)
     )
     (slot,) = reg.register_image(image, DEVICE, 1, 15, (255, 255, 255))
-    expected = turned(truth, reg.twelve(slot.first.A), DEVICE.tick_ring_centre)
     final = np.array(slot.corners)
-    assert np.abs(final - true_corners(DEVICE, expected)).max() < 0.5
+    assert np.abs(final - true_corners(DEVICE, truth)).max() < 0.5
     assert np.abs(final - reg.corners(slot.first, DEVICE)).max() > 1
+
+
+@pytest.mark.parametrize("error", [-10, 12])
+def test_turn_corrects_step_two(monkeypatch, error):
+    """Step 2 off by ``error`` degrees (as on a tilted, model-drawn watch): step 4 turns the map
+    back to the bezel's own marks."""
+    truth = make_affine(DEVICE, (1000, 500), 0.8, 8, 0.85, 20)
+    image = synth_layout(DEVICE, [truth])
+    search = reg.roll_search
+
+    def off(*args):
+        found = search(*args)
+        return reg.RollResult(found.rho + error, found.ncc, found.high, found.high_flipped)
+
+    monkeypatch.setattr(reg, "roll_search", off)
+    (slot,) = reg.register_image(image, DEVICE, 1, 15, (255, 255, 255))
+    assert abs(reg.twelve(slot.first.A) - 8) > 8  # step 2 was off
+    assert abs(reg.twelve(slot.final.A) - 8) < 0.2
+    assert np.abs(np.array(slot.corners) - true_corners(DEVICE, truth)).max() < 1
+    assert slot.flags == []
+
+
+@pytest.mark.parametrize(
+    "painted, doubtful",
+    [
+        ((248, 292, (90, 90, 90)), False),  # the lettering gone: the ticks still fix it
+        ((200, 292, (10, 10, 10)), True),  # the whole face gone: nothing fixes it
+        # only circles left (a plain ring where the tick ring was, the ticks and lettering
+        # gone): they say nothing of the angle, though they correlate well at every turn
+        (
+            (
+                (200, 248, (10, 10, 10)),
+                (227, 231, (200, 200, 200)),
+                (248, 292, (90, 90, 90)),
+            ),
+            True,
+        ),
+        # circles and one 5 degree break in the ring (Codex, PR #17): a peak that stands apart
+        # but matches almost nothing
+        (
+            (
+                (200, 248, (10, 10, 10)),
+                (227, 230, (200, 200, 200), 5),
+                (248, 292, (90, 90, 90)),
+            ),
+            True,
+        ),
+    ],
+)
+def test_turn_search_needs_the_marks(painted, doubtful):
+    truth = make_affine(DEVICE, (1000, 500), 0.7, -20, 0.8, 40)
+    bands = painted if isinstance(painted[0], tuple) else (painted,)
+    c = DEVICE.tick_ring_centre
+
+    def paint(rgba, k):
+        for r_in, r_out, colour, *start in bands:
+            rgba = paint_ring(rgba, c, r_in, r_out, start[0] if start else 0, 359.99, colour)
+        return rgba
+
+    image = synth_layout(DEVICE, [truth], paint=paint)
+    images = reg.Images(grey(image), reg.reference(DEVICE, (255, 255, 255)))
+    turn = reg.turn_search(images, truth, DEVICE)
+    assert turn.doubtful == doubtful
+    if not doubtful:
+        assert abs(turn.degrees) < 0.2
+
+
+@pytest.mark.parametrize(
+    "turn, message",
+    [
+        ((0.5, 0.2, 0.005), "bezel's marks"),  # a rival as good
+        ((reg.TURN_LIMIT, 0.2, 0.05), "bezel's marks"),  # at the limit
+        ((-19.0, 0.2, 0.05), "beyond the roll limit"),  # 12 o'clock past 15 + 10
+        ((0.5, 0.2, 0.05), None),
+    ],
+)
+def test_turn_flags(monkeypatch, turn, message):
+    monkeypatch.setattr(reg, "turn_search", lambda *args: reg.TurnResult(*turn))
+    truth = make_affine(DEVICE, (1000, 500), 0.8, -10, 0.9, 20)
+    (slot,) = reg.register_image(synth_layout(DEVICE, [truth]), DEVICE, 1, 15, (255, 255, 255))
+    if message is None:
+        assert slot.flags == []
+    else:
+        assert any(message in flag for flag in slot.flags)
 
 
 def test_fallback():
@@ -115,7 +184,9 @@ def test_fallback():
     image = synth_layout(DEVICE, truths, paint=paint)
     slots = reg.register_image(image, DEVICE, 2, 15, (255, 255, 255))
     assert slots[0].tick.affine is None
-    assert slots[0].corners == reg.corners(slots[0].first, DEVICE)
+    assert abs(slots[0].turn.degrees) < 0.2
+    kept = reg.turned(slots[0].first, slots[0].turn.degrees, DEVICE.tick_ring_centre)
+    assert slots[0].corners == reg.corners(kept, DEVICE)
     assert any("tick ring" in flag for flag in slots[0].flags)
     assert slots[1].flags == []
 
@@ -157,7 +228,9 @@ def test_degenerate_conic_falls_back(monkeypatch):
     slots = reg.register_image(synth_layout(DEVICE, truths), DEVICE, 2, 15, (255, 255, 255))
     for slot in slots:
         assert slot.tick.affine is None
-        assert slot.corners == reg.corners(slot.first, DEVICE)
+        assert abs(slot.turn.degrees) < 0.2
+        kept = reg.turned(slot.first, slot.turn.degrees, DEVICE.tick_ring_centre)
+        assert slot.corners == reg.corners(kept, DEVICE)
         assert any("ellipse" in flag for flag in slot.flags)
 
 

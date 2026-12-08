@@ -285,8 +285,9 @@ image's edge are background and are dropped.
 **Finding the mapping.** Measured in the spike (#5) on the owner's first layout. Matching
 features of the bezel, the method of the hand fix, fails on a blank layout: the model redraws the
 bezel too loosely for its details to match, and the fits came out 50 to 130 px wrong. What works
-uses the geometry instead, in three steps per slot: the dark disc finds the screen and gives a
-first estimate, the roll is searched on it, and the drawn tick ring gives the final anchor.
+uses the geometry instead, in four steps per slot: the dark disc finds the screen and gives a
+first estimate, the roll is searched on it, the drawn tick ring gives the final anchor, and the
+bezel face's marks set the final roll.
 
 All geometry is in the continuous coordinates of [A layout on disk](#a-layout-on-disk): a point
 OpenCV reports at whole-number pixel indices (a contour point, say) is moved by +0.5 before use.
@@ -370,6 +371,32 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
      holds on white (`4b-white`); on black it is untested, like the rest of the method
      ([below](#registration)).
 
+4. **The roll, again, from the bezel's marks** (#16). Step 2's roll can settle beside the true one:
+   on `4b-white` slots 1 and 4 came out about 10 degrees counterclockwise of the drawn 12 o'clock,
+   which the owner saw in the preview. Plain correlation follows the bezel's lighting, which the
+   model draws its own way, and on a tilted watch the outer part of the ring (the lugs, the case's
+   sides, the background between them) is not in the display's plane. Narrowing the ring does not
+   help: the lighting still decides, and the roll runs to the window's edge. The bezel face's
+   marks, the ticks and the lettering, do fix it. The band of radius 205 to 285 around c_t, high-passed
+   as for the guard, is unrolled from the render and, through step 3's map, from the layout: one
+   column per 0.25 degree clockwise from 12 o'clock, rows every 0.5 px. Each row is taken about
+   its own mean: about half of each band (the display's edge, the ring's circle) looks the same
+   at every angle and would otherwise lift every score to about 0.4. The two are compared by
+   normalised correlation at every circular shift within ±20 degrees (the hour marks repeat every
+   30, and at ±30 slot 3's alias scored within 0.006 of the right answer), and a parabola through
+   the best score and its neighbours gives the turn to a fraction of a step. The final map is
+   step 3's (or steps 1–2's, where step 3 fell back) after turning the render by that much about
+   c_t. A slot is flagged when the best score stands less than 0.01 above the best more than 3
+   degrees from it, when the best score itself is under 0.1 (`4b-white`'s slots reach 0.14 to
+   0.23), when the turn reaches the ±20 limit, or when the final 12 o'clock lies
+   beyond the roll limit and 10. On `4b-white` the turns are about 10 degrees on slots 1 and 4
+   and under 1 on slots 2 and 3, each best by 0.024 to 0.082; the tick band alone (radius 206 to
+   222) agrees with the whole face to 0.5 degree. A synthetic face with its lettering painted out
+   still turns right on its ticks; with the whole face painted out, or only circles left (one with
+   a 5 degree break, whose peak stands apart but matches almost nothing), it is flagged. Steps 2 and 3
+   stay as they are: step 3's rays need a first map, and step 2's guard keeps the watch the right
+   way up, beyond step 4's ±20 degrees.
+
 **Why an affine, and why the tick ring.** A circle seen in perspective is still an exact ellipse,
 whose centre is not the projected centre of the disc; for a real camera the offset is about
 r² / f. Two routes to a full homography were tried in spike #10 and dropped. The first used two
@@ -403,12 +430,15 @@ format does not change.
 | the tick ring (reference) | measured on the render flattened on white, blurred at sigma 0.8: rays from the display's centre at 223 to 232.75, fitted as above; the centre from the conic, the radius the mean of its semi-axes. Circular to 0.16 px |
 | the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
+| the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, under 0.1, at the limit, or past the roll window |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
-the roll, both correlations, and a cross-check between the two anchors. The cross-check is the
+the roll, both correlations, a cross-check between the two anchors, and step 4's turn with its
+correlation. The cross-check is the
 largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
-map and under the final map, over 720 points round the edge (point for point, not curve to
-curve). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A slot over 4 px is flagged: the ring
+map and under step 3's map, before step 4's turn, over 720 points round the edge (point for
+point, not curve to curve; after the turn it would measure the turn, about 36 px on slots 1 and
+4). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A slot over 4 px is flagged: the ring
 or the disc has likely been found on something else. (A spread of the gap to the ring, measured on
 the final map, would only repeat the ring's own fit.) A slot it cannot register, or registers
 badly, gets its corners by hand (`--slot`).
@@ -527,20 +557,22 @@ and the layouts drawn from it are committed to this public repository and shippe
     growth over a wider window, which would reach a faint line at r ≈ 221.)
   - **Fallback.** The ring painted screen-black on more than half the rays of one watch: that
     slot keeps steps 1–2's map and is flagged.
-- `register` on the stored `4b-white`, the spike's layout: re-registered with the tick-ring anchor,
-  the corners stay within 1.5 px of spike #10's tick-anchored corners, and none is flagged. The
-  oracle is frozen here, and committed as a test fixture
-  (`tests/data/4b-white-tick-corners.json`) before `4b-white` is re-registered:
+- `register` on the stored `4b-white`, the spike's layout: the corners stay within 1.5 px of the
+  oracle (`tests/data/4b-white-tick-corners.json`), and none is flagged. The oracle was first
+  spike #10's tick-anchored corners, frozen before `4b-white` was re-registered in #14. Those kept
+  step 2's roll, about 10 degrees off on slots 1 and 4, so step 4 (#16) moved it. Slots 2 and 3
+  moved by about 1 px, slots 1 and 4 by 21 to 32 px at the corners; the owner judges the result by
+  eye in the preview:
 
   | slot | corners |
   |:--|:--|
-  | 1 | `[[244.4, 442.6], [516.03, 357.65], [598.2, 655.28], [326.56, 740.23]]` |
-  | 2 | `[[663.17, 186.98], [860.71, 199.91], [841.9, 416.8], [644.36, 403.87]]` |
-  | 3 | `[[1056.42, 409.02], [1345.98, 430.66], [1324.89, 741.71], [1035.33, 720.07]]` |
-  | 4 | `[[1666.34, 270.64], [1859.64, 221.13], [1912.78, 433.51], [1719.49, 483.02]]` |
+  | 1 | `[[264.83, 409.4], [546.91, 380.49], [577.86, 688.66], [295.78, 717.57]]` |
+  | 2 | `[[664.19, 186.03], [861.55, 201.0], [840.88, 417.75], [643.52, 402.78]]` |
+  | 3 | `[[1057.53, 408.0], [1346.93, 431.84], [1323.79, 742.73], [1034.38, 718.89]]` |
+  | 4 | `[[1679.67, 250.15], [1879.1, 236.43], [1899.55, 454.08], [1700.12, 467.8]]` |
 
   This, not the synthetic layouts (whose texture matches exactly), is what tests the half-turn
-  guard.
+  guard. A synthetic slot whose step 2 is forced 10 or 12 degrees off tests step 4.
 
 ## Approaches considered
 

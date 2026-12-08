@@ -53,6 +53,7 @@ def test_register_writes_layout(inputs, capsys):
     assert layout.prompt_path.read_text(encoding="utf-8") == PROMPT
     assert check_layout(layout) == []
     assert "slot 1:" in out and "slot 2:" in out and "preview.png" in out
+    assert out.count("by the bezel's marks") == 2
     lines = (layouts / "2t-white" / "layout.json").read_text().splitlines()
     assert sum('"corners"' in line for line in lines) == 2  # one slot per line
 

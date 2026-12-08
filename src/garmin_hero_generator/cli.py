@@ -218,11 +218,15 @@ def _report(k: int, slot, hand: bool) -> str:
         f" roll {roll.rho:+.1f} (correlation {roll.ncc:.3f}; high-pass {roll.high:.3f},"
         f" upside down {roll.high_flipped:.3f}); tick ring on {tick.rays} of 720 rays"
     )
-    if tick.affine is None:
-        return text
+    if tick.affine is not None:
+        text = (
+            f"{text}, {tick.kept} kept, median {tick.residual:.2f} px;"
+            f" the anchors agree to {slot.cross_check:.2f} px"
+        )
+    turn = slot.turn
     return (
-        f"{text}, {tick.kept} kept, median {tick.residual:.2f} px;"
-        f" the anchors agree to {slot.cross_check:.2f} px"
+        f"{text}; turned {turn.degrees:+.2f}° by the bezel's marks (correlation {turn.ncc:.3f},"
+        f" best by {turn.gap:.3f})"
     )
 
 
