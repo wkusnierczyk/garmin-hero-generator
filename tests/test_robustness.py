@@ -1,6 +1,7 @@
 """The review fixes of PR 8: user errors stay one line, odd inputs load, geometry is exact."""
 
 import os
+import zlib
 
 import numpy as np
 import pytest
@@ -225,11 +226,25 @@ def test_no_hardware_bleed(make_layout, tmp_path, side):
     assert np.abs(out[0] - out[1]).max() <= 1
 
 
+def _add_trns(path, value):
+    """Insert a 16-bit grey tRNS chunk before the first IDAT, by hand: Pillow 10.1, the declared
+    minimum, reads such a file but refuses to write one."""
+    data = path.read_bytes()
+    at = data.index(b"IDAT") - 4
+    body = b"tRNS" + value.to_bytes(2, "big")
+    chunk = (2).to_bytes(4, "big") + body + zlib.crc32(body).to_bytes(4, "big")
+    path.write_bytes(data[:at] + chunk + data[at:])
+
+
 def test_16_bit_transparency(tmp_path):
     grey = np.full((416, 416), 30000, np.uint16)
     grey[:, :208] = 65535  # the left half is the transparent value
-    Image.fromarray(grey).save(tmp_path / "t16.png", transparency=65535)
-    face = load_face(tmp_path / "t16.png", DEVICE)
+    path = tmp_path / "t16.png"
+    Image.fromarray(grey).save(path)
+    _add_trns(path, 65535)
+    with Image.open(path) as image:
+        assert image.info["transparency"] == 65535  # the fixture is what it claims
+    face = load_face(path, DEVICE)
     assert face.image.getpixel((100, 208)) == (0, 0, 0)
     assert face.image.getpixel((300, 208))[0] == round(30000 / 257)
 

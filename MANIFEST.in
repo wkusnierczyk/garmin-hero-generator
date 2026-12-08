@@ -1,0 +1,5 @@
+# The whole test suite goes into the sdist, so that its tests run (#9).
+graft tests
+global-exclude __pycache__
+global-exclude *.py[cod]
+global-exclude .DS_Store
