@@ -22,7 +22,7 @@ exactly where the model had drawn it.
 
 ## Goals
 
-- A hero for any face, from a stored layout and the face's frames, in one command, the same output
+- A hero for any face, from a stored layout and the face's frames, in one command, the same picture
   every run.
 - A collection of ready layouts in this repository, varied in the number of watches and their
   arrangement, that can be browsed as pictures before choosing.
@@ -42,8 +42,10 @@ exactly where the model had drawn it.
 
 ## Anti-goals
 
-- A screen pixel in the output that does not come from an input frame.
-- A fill that can come out differently from one run to the next.
+- Screen content in the output that does not come from an input frame. Inside each screen every
+  pixel is the frame's, resampled by the warp; only the 2 px soft edge mixes the frame with the
+  layout.
+- A fill that involves chance: no random placement, no feature matching, no model at fill time.
 - A layout in the collection that nobody has looked at filled.
 
 ## Words
@@ -65,14 +67,15 @@ Two names for one program: `garmin-hero-generator` and `ghg`.
 ghg list [--preview] [--watches N] [--device ID]
 ghg show <layout>
 ghg generate --layout <id> --faces <image>... [-o hero.png] [--size 1440x720]
-ghg prompt [<description>] [--watches N] [--device ID] [--size WxH] [--background ...]
-ghg register <image> --id <id> --device <id> [--prompt-file <file>]
+ghg prompt [<description>] --watches N [--device ID] [limits and canvas options]
+ghg register <image> --id <id> --device <id> --prompt-file <file> [--layouts <dir>]
 ghg check [<layout>...]
 ghg devices
 ```
 
-Every command takes `--layouts <dir>` to work on a directory of layouts other than the ones
-installed with the tool, such as this repository's `layouts/` while adding one.
+The reading commands (`list`, `show`, `generate`, `check`, `prompt --preset`) take
+`--layouts <dir>` to work on a directory of layouts other than the ones installed with the tool,
+such as this repository's while one is being added.
 
 ### `ghg list`
 
@@ -87,8 +90,10 @@ five-arc        5  epix2pro47mm  five in a loose arc, sizes falling to the right
 
 `--preview` writes a gallery page of the layouts (each shown blank and filled with a test card,
 with its id and slots numbered) and opens it in the browser. **(call)** The page is built locally
-from the layouts the tool has, so it works offline and shows a `--layouts` directory too; the same
-page is published on this repository's GitHub Pages site for browsing without the tool.
+from the layouts the tool has, so it works offline and shows a `--layouts` directory too. The same
+page is published on this repository's GitHub Pages site for browsing without the tool; that site
+is deployed by a workflow that checks the images out of Git LFS and builds the page, since Pages
+served straight from a branch would serve LFS pointer files in place of the images.
 
 ### `ghg show <layout>`
 
@@ -109,7 +114,9 @@ ghg generate --layout four-scatter \
 - A face is either a **screen capture** (the device's display, such as 416x416) or a **full watch
   render** as `make preview` writes it (646x887 for the epix Pro). The tool tells them apart by
   their size against the device's metadata, and crops the screen out of a render at the position
-  the device records. An image of any other size is an error. **(call)**
+  the device records. An image of any other size is an error. **(call)** Only the display's disc is
+  used, so a render's transparent surroundings never reach the output; a face with transparency
+  inside the display is flattened over black.
 - `--size` defaults to 1440x720, the only size the store accepts. `--size 900x450` gives the
   README banner from the same composition. The size must be 2:1.
 - `-o` defaults to `hero.png` in the current directory. An existing file is overwritten only with
@@ -123,29 +130,59 @@ Turns a plain description of a layout into a full prompt for an image model.
 $ ghg prompt --watches 4 "two large in front, two smaller tucked behind on the right, all tilted away"
 ```
 
-The description comes from the argument, from standard input when it is piped, or from a question
-asked in the terminal when neither is there. The prompt goes to standard output; what to attach to
-it (the device's blank reference render) is said on standard error.
+**Where the description comes from**, in this order: the argument, if there is one (standard input
+is then not read); standard input, read to its end, when it is not a terminal, so a description may
+run over several lines; otherwise a question asked in the terminal. The question and every other
+message go to standard error, so that `ghg prompt > prompt.txt` holds the prompt and nothing else.
+An empty description is an error.
 
-**(call)** The prompt is built from a template, with no language model involved: the description
-goes into the template's layout section, and the options fill in the count, the canvas size, the
-background and the limits. The template carries the parts that must never vary: blank screens,
-the hardware kept as the reference shows it, the count, no covered screen, the self-check block.
-It descends from the family's hero prompt (`playbook/reference/hero-prompt.md`), with everything
-about screen content replaced by one rule: every screen is pure black, switched off, with no
-reflection on the glass and nothing drawn on it.
+**(call)** The prompt is built from a template, with no language model involved, so the tool cannot
+read a number or an angle out of the description. What must be exact is therefore given as options:
 
-`ghg prompt --preset <name>` prints one of the stored prompts in `prompts/` unchanged, and
-`ghg prompt --presets` lists them.
+| Option | Default | What it sets |
+|:--|:--|:--|
+| `--watches N` | required | the number of watches, stated in the prompt and in its self-check |
+| `--roll`, `--pitch`, `--yaw` | 15, 30, 35 | the limits of each rotation, in degrees; 0 for watches square to the camera |
+| `--size-ratio` | 2 | the largest watch against the smallest, linear |
+| `--overlap` | 25 | the most of any watch another may hide, in percent |
+| `--margin` | 3 | the clear band inside each edge, in percent of the height |
+| `--background` | `white` | `white`, `black`, or a colour as `#rrggbb`; always flat |
+| `--canvas` | `2:1` | `2:1`, or `16:9` or `3:2` for a model that has no 2:1: the prompt then keeps every watch inside the central 2:1 band |
+| `--device ID` | the only device | whose reference render the prompt speaks of |
+
+The rotation, ratio and overlap defaults are the values Climber Time's and Heartrate Time's adopted
+heroes were made with.
+
+**What the description governs:** the arrangement. It goes into the prompt's layout section as
+written, and the template says nothing there of its own: a row, an arc and a scatter are all
+legitimate, and the family prompt's "do not line them up" is not carried over.
+
+**What the template fixes**, and a description cannot override: every screen pure black, switched
+off, whole and uncovered; the count; the hardware as the reference shows it; every watch inside the
+canvas; a flat background, one light, a soft contact shadow; the image as large as the model
+offers; and the self-check block. Where a description contradicts one of these (a watch running
+off the canvas, say), the prompt tells the model the fixed rule wins.
+
+The template descends from the family's hero prompt (`playbook/reference/hero-prompt.md`), with
+everything about screen content replaced by the blank-screen rule.
+
+`ghg prompt --preset <layout>` prints the prompt a stored layout was made with, unchanged, and
+`ghg prompt --presets` lists the layouts that have one. On standard error the command names what
+to attach: the device's blank reference render.
 
 ### `ghg register`
 
-Adds a layout from an image the model returned. It:
+Adds a layout from an image the model returned. It writes into `--layouts <dir>`, by default
+`./layouts`, and never into the installed package; in this repository the directory is
+`src/garmin_hero_generator/data/layouts`. It:
 
-1. checks the image (2:1 or trimmable to it, at least 2880x1440, a plain background);
+1. brings the image to 2:1: where the margins allow, the longer dimension is trimmed evenly;
+   where a watch would be cut, the sides are padded with the background colour instead. The result
+   must be at least 2000 px wide (the hand fix worked at that size) and have a plain background;
 2. finds the watches and, for each, the perspective mapping from the device's display to the
    screen in the image (see [Registration](#registration));
-3. writes `layouts/<id>/` with the image, the metadata and a preview filled with a test card;
+3. writes `<dir>/<id>/` with the image, the metadata, the prompt and a preview filled with the
+   test card;
 4. prints what it found and asks the person to look at the preview.
 
 A slot the tool cannot register, or registers badly, can be given by hand:
@@ -153,8 +190,10 @@ A slot the tool cannot register, or registers badly, can be given by hand:
 
 ### `ghg check`
 
-Validates layouts: the metadata against its schema, every slot inside the image, no two slots
-overlapping, the preview up to date with the image and the metadata. CI runs it on `layouts/`.
+Validates layouts: the metadata against its schema, every slot inside the image, no two screens
+overlapping (the warped display discs, not their bounding squares, which may), no image that is a
+Git LFS pointer, and the preview matching a fresh fill with the test card. CI runs it on the
+repository's layouts.
 
 ### `ghg devices`
 
@@ -162,13 +201,19 @@ Lists the devices the tool knows, with their display size.
 
 ## A layout on disk
 
+Everything the installed tool needs lives under the package, so that it is package data and the
+wheel carries it without special handling:
+
 ```
-layouts/
-  four-scatter/
-    layout.png       the model's image, trimmed to 2:1, at its full size   (Git LFS)
-    layout.json      the metadata
-    preview.png      the layout filled with the test card, 1440x720        (Git LFS)
-    prompt.txt       the prompt that produced it
+src/garmin_hero_generator/data/
+  template.txt             the prompt template
+  devices/<device>/        see Devices
+  layouts/
+    four-scatter/
+      layout.png           the model's image, brought to 2:1, at its full size   (Git LFS)
+      layout.json          the metadata
+      preview.png          the layout filled with the test card, 1440x720        (Git LFS)
+      prompt.txt           the prompt that produced it; the one copy, and what --preset prints
 ```
 
 ```json
@@ -189,8 +234,10 @@ layouts/
 ```
 
 `corners` are where the four corners of the display's bounding square land in the layout, clockwise
-from the top left, in the layout's pixels. Four points define the perspective mapping completely,
-they can be read and corrected by hand, and they are all the fill needs.
+from the top left. Coordinates are continuous, with (0, 0) at the top-left corner of the top-left
+pixel, so that a pixel's centre is at a half; `register` converts from OpenCV's convention, which
+puts pixel centres on whole numbers. Four points define the perspective mapping completely, they
+can be read and corrected by hand, and they are all the fill needs.
 
 ## Registration
 
@@ -198,25 +245,36 @@ Done once per layout, by `ghg register`; never at fill time. Every face of the f
 on the same device render, so the mapping from a display to a slot belongs to the layout, not to
 the face.
 
-The method is the one that worked by hand: SIFT features of the device's reference render (bezel,
-screws, case, buttons) are matched to each watch in the layout, and a RANSAC homography maps the
-render onto it. The display's bounding square, known from the device's metadata, is carried through
-that homography to give the slot's corners.
+**Finding the watches.** Each watch is found by its screen. No screen is ever covered (the prompt
+forbids it, and `register` checks it), so each shows as a separate large dark blob, however the
+cases, straps and shadows touch or tuck. Each blob gives a window around it, and matching is done
+within that window, so that features of one watch are never matched to another. The number of blobs
+must equal the number of watches the prompt asked for.
+
+**Finding the mapping.** The method is the one that worked by hand: SIFT features of the device's
+reference render are matched to the watch, and a RANSAC homography maps the render onto it. The
+display's bounding square, known from the device's metadata, is carried through that homography to
+give the slot's corners. Only features on the bezel ring are used: the bezel lies in the display's
+plane, while the strap, the lugs, the buttons and the case walls do not, and at 30 degrees of tilt
+they would pull a homography off.
 
 **Not proven yet.** The hand fix matched a frame against a hero that already had the face drawn on
-its screens, and the face's own features were among the matches. A blank layout offers the hardware
-only. The first piece of work is a spike that tests this on one real blank layout (see
-[Order of work](#order-of-work)). If the hardware alone does not register well enough, the
-fallbacks, in order: refine the homography with the outline of the black screen, which is a sharp
-ellipse on every watch; then corners given by hand with `--slot`, which the format already allows.
+its screens, and the face's own features were among the matches. A blank layout offers the bezel
+only, and the model is known to garble the bezel's small labels. The first piece of work is a spike
+that tests this on one real blank layout (see [Order of work](#order-of-work)).
 
-Each watch is matched separately. The tool first finds the watches as the connected regions that
-differ from the background, then the black screen inside each, and matches within that region, so
-that features of one watch are never matched to another.
+If the bezel's features alone do not register well enough, the fallbacks, in order:
 
-The preview is the check that matters: a test card (a grid, a ring at the display's edge, the slot's
-number, an arrow to 12 o'clock) filled into every slot. A slot that is off shows as a ring that does
-not follow the bezel. A person looks at it before the layout is committed.
+1. **The dark disc's edge.** On this device the inner bezel is as black as the screen, so a blank
+   screen has no outline of its own: the dark blob is the screen and the inner bezel together, 492
+   px across in the render against a display of 416. Its edge is still a sharp ellipse, concentric
+   with the display. Fitting it fixes the screen's centre, tilt and size (scaled by 416/492, a ratio
+   kept in the device's metadata); the features then only have to supply the roll.
+2. **Corners given by hand** with `--slot`, which the format already allows.
+
+**The check that matters** is the preview: a test card (a grid, a ring at the display's edge, the
+slot's number, an arrow to 12 o'clock) filled into every slot. A slot that is off shows as a ring
+that does not sit evenly inside the bezel. A person looks at it before the layout is committed.
 
 ## Fill
 
@@ -231,66 +289,57 @@ Then scale the whole image to the requested size.
 
 The fill works at the layout's full size and scales down at the end, since scaling down sharpens
 and hides the seam. Where a slot is much smaller than the face, the face is scaled down first so
-that the warp does not alias. No randomness, no feature matching, no model: the same inputs give
-the same bytes.
+that the warp does not alias.
+
+Nothing in the fill is left to chance, so the same inputs give the same picture. The same *bytes*
+are promised only for one version of Pillow and its libraries; tests and `ghg check` therefore
+compare pixels, within a small tolerance, never files.
 
 **(call)** The fill uses Pillow and numpy only. OpenCV is needed by `register` alone and is an
-optional extra (`pip install 'garmin-hero-generator[register]'`), so that a face's `make hero`
-installs something small.
+optional extra (`garmin-hero-generator[register]`): making a hero should not need a computer-vision
+library, and only whoever adds layouts needs one.
 
 ## Devices
 
 ```
 src/garmin_hero_generator/data/devices/
   epix2pro47mm/
-    device.json      name, display size and shape, the screen's centre and radius in the render
+    device.json      name; display size and shape; in the reference render: the display's centre
+                     and radius, the dark disc's radius, the bezel ring's inner and outer radius
     blank.png        the reference render with a black screen
 ```
 
 One device to start with: the epix Pro (Gen 2) 47 mm, 416x416, round, which every face of the family
 is captured on. A second device is a directory here and layouts drawn for it.
 
+The figures in `device.json` are measured from the render, not assumed: the display is not at the
+render's centre (about (330, 445.5) in the 646x887 render, to be measured exactly in the spike).
+`blank.png` is a frame as `garmin-graphics-generator` draws it, with the display's disc painted
+black and its transparent surroundings flattened onto white.
+
 The blank reference render is what a person attaches to the prompt, and what `register` matches
-against. Whether it may be shipped in a public repository is a question for the owner, under
-[Open questions](#open-questions).
-
-## Prompts
-
-```
-prompts/
-  template.txt         the template `ghg prompt` fills
-  three-fan.txt        presets: complete prompts, each of which produced a stored layout
-  four-scatter.txt
-  …
-```
-
-What a layout prompt fixes, whatever the description says:
-
-- the number of watches, counted again before the image is returned;
-- every screen pure black and whole: never covered by another watch, never cut by the canvas;
-- the hardware as in the reference: case, bezel, buttons, strap;
-- real three-dimensional watches seen from different angles, within stated limits of roll, pitch
-  and yaw; none turned so far that its screen becomes a sliver (**(call)** pitch and yaw at most
-  35 degrees, the limit the family's heroes have used);
-- the largest watch at most a stated multiple of the smallest;
-- every watch inside a stated margin; the canvas filled evenly;
-- a flat background (white by default), one light, a soft contact shadow under each watch;
-- twice as wide as tall, as large as the model offers.
+against. Whether it, and the layouts drawn from it, may be shipped in a public repository is the
+first of the [Open questions](#open-questions), to settle before the spike.
 
 ## Package
 
-- **Language:** Python, 3.10 or later. A `src/` layout, with
-  `pyproject.toml` and two console scripts, `garmin-hero-generator` and `ghg`.
+- **Language:** Python, 3.10 or later. The tool is installed on its own (`uv tool`, `pipx`), not
+  into a face's graphics environment, so it does not have to share that environment's Python.
+- **Build:** `pyproject.toml` with setuptools, a `src/` layout, everything under
+  `src/garmin_hero_generator/data/` declared as package data, and two console scripts,
+  `garmin-hero-generator` and `ghg`.
 - **Dependencies:** Pillow, numpy. Extra `register`: `opencv-python-headless`.
-- **Layouts ship inside the package (call).** The wheel carries `layouts/` and `prompts/`, so an
-  installed tool works offline and its layouts match its version. Ten layouts at full size are a few
-  tens of megabytes, which a wheel can carry. If the collection outgrows that, the tool can fetch
-  layouts by release tag into a cache instead; the `--layouts` option is already the seam for it.
-- **Git LFS** for `*.png` under `layouts/` and the device renders. CI checks them out with LFS
-  before building, or the wheel would carry pointers; `ghg check` fails on a pointer file.
+- **Layouts ship inside the package (call).** An installed tool works offline and its layouts match
+  its version. Ten layouts at full size are a few tens of megabytes, which a wheel can carry. If the
+  collection outgrows that, the tool can fetch layouts by release tag into a cache instead; the
+  `--layouts` option is already the seam for it.
+- **Git LFS** for the `*.png` under `data/`. Every workflow that builds or publishes checks out
+  with LFS. The source archives GitHub generates for a release hold pointer files and are not an
+  install route; the wheel and the source distribution built by CI are.
 - **Install:** `uv tool install garmin-hero-generator` or `pipx install garmin-hero-generator`.
-  **(call)** Releases are GitHub releases with the wheel and the source archive attached, and the
-  package is also published on PyPI under the same name, so that the install line needs no URL.
+  **(call)** Releases are GitHub releases with the wheel and the source distribution attached, and
+  the package is also published on PyPI under the same name, so that the install line needs no URL.
+  The name `garmin-hero-generator` is free on PyPI as of 2026-12-08.
 - **Release:** a tag `v<version>` on `main` builds, runs the tests and `ghg check`, and publishes.
 - **CI:** on Linux, for every push: lint, tests, `ghg check`, a build of the wheel, and an install
   of that wheel followed by `ghg list` and a `ghg generate` on a stored layout.
@@ -300,13 +349,14 @@ What a layout prompt fixes, whatever the description says:
 
 - The fill, against synthetic layouts: a layout whose slots are known exactly, filled with a test
   card, compared with the expected image; a slot given as an identity mapping returns the face
-  unchanged inside the mask.
-- Determinism: two fills of the same inputs are byte-identical.
+  unchanged inside the solid part of the mask.
+- Repeatability: two fills of the same inputs in one environment give identical pixels.
 - The command line: every error named above (wrong number of faces, a face of the wrong size, a
-  size that is not 2:1, an unknown layout, an existing output without `--force`).
-- Every stored layout: `ghg check`, and a fill with the test card that matches its `preview.png`.
-- `register`, on a synthetic layout made by warping the reference render to known corners: the
-  corners found are within a pixel or two of the corners used.
+  size that is not 2:1, an unknown layout, an existing output without `--force`, an empty
+  description), and `ghg prompt` with the description as an argument, piped, and over several lines.
+- Every stored layout: `ghg check`.
+- `register`, on a synthetic layout made by warping the reference render to known corners, with
+  two watches touching: the corners found are within 1.5 px of the corners used.
 
 ## Approaches considered
 
@@ -326,20 +376,25 @@ What a layout prompt fixes, whatever the description says:
 
 ## Order of work
 
-1. **Spike: one blank layout, registered on the hardware alone.** The owner generates one layout
-   with a first prompt; registration is tried on it and Heartrate Time's frames are filled in. This
-   settles the one unproven part before anything is built on it. Throwaway code.
-2. **The package and the fill:** the skeleton, CI, `list`, `show`, `generate`, `devices`, `check`,
-   with the spike's layout as the first stored one.
+1. **Spike: one blank layout, registered on the bezel alone.** The owner generates one layout with
+   a first prompt; registration is tried on it and Heartrate Time's frames are filled in. It
+   **passes** if, on every slot of the layout at its full size, the test card's ring sits within
+   1.5 px of evenly inside the bezel all the way round, and the owner finds the filled hero
+   indistinguishable in sharpness and placement from the hand-fixed one. It also measures the
+   device's figures. This settles the one unproven part before anything is built on it. Throwaway
+   code.
+2. **The package and the fill:** the skeleton, CI, the test card, `list`, `show`, `generate`,
+   `devices`, `check`, with the spike's layout as the first stored one.
 3. **`register`** and the preview gallery (`list --preview`, the Pages site).
-4. **`prompt`**, the template and the presets; the owner generates the first collection of layouts,
-   each registered, looked at and committed.
+4. **`prompt`** and the template; the owner generates the first collection of layouts, each
+   registered, looked at and committed with its prompt.
 5. **Release 0.1.0.** Then, outside this repository: each face's `make hero` calls `ghg generate`,
    the playbook's hero recipe becomes "pick a layout, fill it", and
    `wkusnierczyk/garmin-watch-faces#55` closes.
 
-Steps only the owner can do: running the prompts in an image model, judging the layouts and the
-filled heroes by eye, and setting up publishing to PyPI if that call stands.
+Steps only the owner can do: answering the first open question, running the prompts in an image
+model, judging the layouts and the filled heroes by eye, and setting up publishing to PyPI if that
+call stands.
 
 ## Calls to confirm
 
@@ -348,19 +403,23 @@ filled heroes by eye, and setting up publishing to PyPI if that call stands.
 | The number of faces must equal the number of slots | fewer faces leave watches blank, or repeat faces |
 | A face is a screen capture or a full watch render, told apart by size | screen captures only |
 | The output is not overwritten without `--force` | overwrite silently, as `make` targets usually expect |
-| `ghg prompt` fills a template, with no language model | ask a model to write the prompt from the description |
+| `ghg prompt` fills a template, with no language model, so counts and limits are options | ask a model to write the prompt from the description alone |
 | `list --preview` builds a local page; the same page on GitHub Pages | the Pages site only |
 | The fill needs Pillow and numpy only; OpenCV is an extra for `register` | one install with everything |
 | Layouts ship inside the package | fetched on demand from the repository |
 | Published on PyPI as well as GitHub releases | GitHub releases only, installed by URL |
-| Pitch and yaw limited to 35 degrees in the template | another limit |
+| The template's default limits: roll 15, pitch 30, yaw 35, size ratio 2, overlap 25 | other defaults |
+| Python 3.10 or later | 3.9, to run inside the faces' graphics environment |
 
 ## Open questions
 
-1. **The device's reference render.** It is derived from Garmin's device image in the Connect IQ
-   SDK. May it be committed to this public repository and shipped in the package? If not, the tool
-   takes it from the caller's own SDK (`--reference`, or found through the SDK's device directory),
-   and nothing of Garmin's is stored here.
+1. **Garmin's hardware in a public repository. To settle before the spike.** The reference render
+   is derived from Garmin's device image in the Connect IQ SDK, and every layout is a model's
+   drawing of the same hardware; both would sit in this public repository and ship in the package.
+   The faces' public repositories already carry such renders in their store images. If the owner
+   is content with that, nothing changes. If not: the reference is read from the caller's own SDK
+   (`--reference`), and the layouts are kept somewhere private and passed with `--layouts`, which
+   changes what the package contains.
 2. **Licence** of this repository (`garmin-graphics-generator` is MIT), and whether the layouts,
    being a model's output, carry the same one.
 3. **How many layouts** make the first collection, and with how many watches (3, 4 and 5 were named
