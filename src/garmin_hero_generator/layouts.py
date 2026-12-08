@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from .devices import get_device
 from .errors import GhgError
@@ -66,14 +67,27 @@ def _number_pair(value) -> bool:
     )
 
 
+def _convex_clockwise(corners) -> bool:
+    """Finite, and every turn the same way: clockwise on screen (y down), so not mirrored."""
+    if not all(math.isfinite(v) for corner in corners for v in corner):
+        return False
+    turns = []
+    for i in range(4):
+        (ax, ay), (bx, by), (cx, cy) = corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4]
+        turns.append((bx - ax) * (cy - by) - (by - ay) * (cx - bx))
+    return all(turn > 1e-6 for turn in turns)
+
+
 def load_layout(directory: Path) -> Layout:
     directory = Path(directory)
     try:
-        data = json.loads((directory / "layout.json").read_text())
+        data = json.loads((directory / "layout.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise GhgError(f"{directory}: no layout.json") from None
     except json.JSONDecodeError as error:
         raise GhgError(f"{directory}: layout.json is not valid JSON ({error})") from None
+    except (OSError, UnicodeDecodeError) as error:
+        raise GhgError(f"{directory}: cannot read layout.json ({error})") from None
     if not isinstance(data, dict):
         raise GhgError(f"{directory}: layout.json is not an object")
     layout_id = _field(data, "id", str, directory)
@@ -96,6 +110,11 @@ def load_layout(directory: Path) -> Layout:
             isinstance(corners, list) and len(corners) == 4 and all(map(_number_pair, corners))
         ):
             raise GhgError(f"{directory}: slot {k} needs four corners, each two numbers")
+        if not _convex_clockwise(corners):
+            raise GhgError(
+                f"{directory}: slot {k}'s corners must be finite and form a convex quadrilateral,"
+                " clockwise from the top left"
+            )
         slots.append(Slot(tuple(tuple(map(float, c)) for c in corners), str(slot.get("note", ""))))
     if not slots:
         raise GhgError(f"{directory}: layout.json has no slots")
@@ -121,7 +140,7 @@ def find_layouts(root: Path | None = None) -> tuple[list[Layout], list[tuple[Pat
     if not root.is_dir():
         raise GhgError(f"no layouts directory at {root}")
     good, broken = [], []
-    for directory in sorted(p for p in root.iterdir() if p.is_dir()):
+    for directory in sorted(p for p in root.iterdir() if (p / "layout.json").exists()):
         try:
             good.append(load_layout(directory))
         except GhgError as error:
@@ -140,23 +159,28 @@ def get_layout(layout_id: str, root: Path | None = None) -> Layout:
 
 def is_lfs_pointer(path: Path) -> bool:
     try:
-        if path.stat().st_size >= 1024:
+        if not path.is_file() or path.stat().st_size >= 1024:
             return False
         return path.read_bytes().startswith(LFS_POINTER)
-    except FileNotFoundError:
+    except OSError:
         return False
 
 
 def open_lfs_checked(path: Path) -> Image.Image:
+    """The image at ``path``, decoded; any failure is a ``GhgError`` naming the file."""
     if is_lfs_pointer(path):
         raise GhgError(
-            f"{path} is a Git LFS pointer, not an image: install from the wheel, "
-            "or run `git lfs pull` in a clone"
+            f"{path} is a Git LFS pointer, not an image: install a release wheel, or install from"
+            " Git with Git LFS set up (`git lfs install`), or run `git lfs pull` in a clone"
         )
     try:
-        return Image.open(path)
+        image = Image.open(path)
+        image.load()
+        return image
     except FileNotFoundError:
         raise GhgError(f"{path} does not exist") from None
+    except (UnidentifiedImageError, OSError) as error:
+        raise GhgError(f"{path} is not an image this tool can read ({error})") from None
 
 
 def open_layout_image(layout: Layout) -> Image.Image:

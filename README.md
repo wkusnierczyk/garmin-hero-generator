@@ -9,9 +9,12 @@ The design is in [`docs/design.md`](docs/design.md).
 
 ## Install
 
-Not on PyPI yet. From GitHub:
+Not on PyPI yet. From GitHub, with [Git LFS](https://git-lfs.com) set up first (`git lfs install`),
+since the layouts' images are stored in it; without it the install carries pointer files in their
+place and `ghg generate` says so:
 
 ```bash
+git lfs install
 pipx install git+https://github.com/wkusnierczyk/garmin-hero-generator
 ```
 

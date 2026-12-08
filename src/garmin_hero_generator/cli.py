@@ -6,6 +6,8 @@ import argparse
 import sys
 from pathlib import Path
 
+from PIL import Image
+
 from . import __version__
 from .check import check_and_report
 from .devices import get_device, load_devices
@@ -84,13 +86,22 @@ def cmd_generate(args: argparse.Namespace) -> int:
     out = Path(args.output)
     if not out.parent.is_dir():
         raise GhgError(f"the output's directory {out.parent} does not exist")
+    if out.is_dir():
+        raise GhgError(f"{out} is a directory; give a file name, such as {out / 'hero.png'}")
+    if out.suffix.lower() not in Image.registered_extensions():
+        kind = out.suffix or "no extension"
+        raise GhgError(f"{out}: {kind} is not an image type this tool can write; use .png")
     if out.exists() and not args.force:
         raise GhgError(f"{out} exists; pass --force to overwrite it")
     size = parse_size(args.size)
     layout = get_layout(args.layout, args.layouts)
     device = get_device(layout.device)
     faces = [load_face(Path(path), device) for path in args.faces]
-    compose(layout, faces, size).save(out)
+    hero = compose(layout, faces, size)
+    try:
+        hero.save(out)
+    except (OSError, ValueError) as error:
+        raise GhgError(f"cannot write {out} ({error})") from None
     print(out)
     return 0
 
@@ -110,7 +121,12 @@ def add_generate(subparsers) -> None:
 
 def cmd_check(args: argparse.Namespace) -> int:
     if args.ids:
-        layouts, broken = [get_layout(i, args.layouts) for i in args.ids], []
+        layouts, broken = [], []
+        for layout_id in args.ids:
+            try:
+                layouts.append(get_layout(layout_id, args.layouts))
+            except GhgError as error:
+                broken.append((Path(layout_id), str(error)))
     else:
         layouts, broken = find_layouts(args.layouts)
     failed = bool(broken)

@@ -11,7 +11,7 @@ from .devices import get_device
 from .errors import GhgError
 from .fill import Face, compose
 from .geometry import apply, homography
-from .layouts import Layout, is_lfs_pointer
+from .layouts import Layout, is_lfs_pointer, open_lfs_checked
 from .testcard import test_card
 
 PREVIEW_SIZE = (1440, 720)
@@ -30,14 +30,15 @@ def write_preview(layout: Layout) -> None:
     render_preview(layout).save(layout.preview_path)
 
 
-def _discs(layout: Layout) -> list[np.ndarray]:
-    """Each slot's display disc, as 64 points in the layout."""
+def _discs(layout: Layout) -> tuple[list[np.ndarray], list[float]]:
+    """Each slot's display disc as 64 points in the layout, and the x of its centre."""
     device = get_device(layout.device)
     w, h = device.display_size
     square = device.source_square(device.display_size)
     angles = np.linspace(0, 2 * np.pi, 64, endpoint=False)
     circle = np.c_[w / 2 + w / 2 * np.cos(angles), h / 2 + h / 2 * np.sin(angles)]
-    return [apply(homography(square, slot.corners), circle) for slot in layout.slots]
+    maps = [homography(square, slot.corners) for slot in layout.slots]
+    return [apply(m, circle) for m in maps], [float(apply(m, [(w / 2, h / 2)])[0, 0]) for m in maps]
 
 
 def _raster(points: np.ndarray, size: tuple[int, int]) -> np.ndarray:
@@ -55,15 +56,20 @@ def check_layout(layout: Layout) -> list[str]:
     elif not layout.image_path.exists():
         problems.append("layout.png is missing")
     else:
-        with Image.open(layout.image_path) as image:
-            if image.size != layout.size:
+        try:
+            with open_lfs_checked(layout.image_path) as image:
+                size = image.size
+        except GhgError as error:
+            problems.append(str(error))
+        else:
+            if size != layout.size:
                 problems.append(
-                    f"layout.png is {image.width}x{image.height}, but its size is {width}x{height}"
+                    f"layout.png is {size[0]}x{size[1]}, but its size is {width}x{height}"
                 )
             else:
                 image_ok = True
 
-    discs = _discs(layout)
+    discs, centres = _discs(layout)
     for k, disc in enumerate(discs, 1):
         if (
             disc[:, 0].min() < 0
@@ -72,7 +78,6 @@ def check_layout(layout: Layout) -> list[str]:
             or disc[:, 1].max() > height
         ):
             problems.append(f"slot {k}'s screen reaches outside the image")
-    centres = [disc.mean(axis=0)[0] for disc in discs]
     if any(b <= a for a, b in pairwise(centres)):
         problems.append("slots are not in left-to-right order by their screens' centres")
     rasters = [_raster(disc, layout.size) for disc in discs]
@@ -88,8 +93,12 @@ def check_layout(layout: Layout) -> list[str]:
     elif not layout.preview_path.exists():
         problems.append("preview.png is missing; write it with `ghg check --write-previews`")
     elif image_ok:
-        with Image.open(layout.preview_path) as stored:
-            stored_rgb = np.asarray(stored.convert("RGB")).astype(int)
+        try:
+            with open_lfs_checked(layout.preview_path) as stored:
+                stored_rgb = np.asarray(stored.convert("RGB")).astype(int)
+        except GhgError as error:
+            problems.append(str(error))
+            return problems
         fresh = np.asarray(render_preview(layout)).astype(int)
         if stored_rgb.shape != fresh.shape:
             problems.append("preview.png is not 1440x720")

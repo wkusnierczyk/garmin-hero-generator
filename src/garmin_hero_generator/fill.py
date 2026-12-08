@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
 from .devices import Device
 from .errors import GhgError
@@ -31,6 +31,16 @@ def _flatten(image: Image.Image) -> Image.Image:
         if image.mode.startswith("I;16") or grey.max() > 255:
             grey = grey / 257
         image = Image.fromarray(np.clip(np.rint(grey), 0, 255).astype(np.uint8))
+    if image.mode == "La":  # premultiplied alpha: undo it before flattening
+        grey, alpha = (np.asarray(band, dtype=np.float64) for band in image.split())
+        straight = np.where(alpha > 0, grey * 255 / np.maximum(alpha, 1), 0)
+        image = Image.merge(
+            "LA",
+            [
+                Image.fromarray(np.clip(np.rint(straight), 0, 255).astype(np.uint8)),
+                image.split()[1],
+            ],
+        )
     rgba = image.convert("RGBA")
     black = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
     return Image.alpha_composite(black, rgba).convert("RGB")
@@ -41,8 +51,9 @@ def load_face(path: Path, device: Device) -> Face:
     if not path.exists():
         raise GhgError(f"face {path} does not exist")
     try:
-        with Image.open(path) as image:
-            image.load()
+        with Image.open(path) as opened:
+            opened.load()
+            image = ImageOps.exif_transpose(opened)
             square = device.source_square(image.size)
             return Face(_flatten(image), square)
     except GhgError as error:
@@ -51,14 +62,19 @@ def load_face(path: Path, device: Device) -> Face:
         raise GhgError(f"face {path} is not an image this tool can read") from None
 
 
-def _mask(size: tuple[int, int], square, scale: float) -> Image.Image:
-    """The display's disc, inset, antialiased at 4x and softened."""
+def _mask(size: tuple[int, int], square) -> Image.Image:
+    """The display's disc, inset, in the face's pixels: the share of 4x4 samples per pixel
+    (at their centres, in continuous coordinates) inside it, then softened."""
     (x0, y0), (x1, _), _, _ = square
     cx, cy = (x0 + x1) / 2, y0 + (x1 - x0) / 2
-    r = (x1 - x0) / 2 - INSET * scale
-    big = Image.new("L", (size[0] * 4, size[1] * 4), 0)
-    ImageDraw.Draw(big).ellipse([4 * (cx - r), 4 * (cy - r), 4 * (cx + r), 4 * (cy + r)], fill=255)
-    return big.resize(size, Image.Resampling.BOX).filter(ImageFilter.GaussianBlur(1))
+    r = (x1 - x0) / 2 - INSET
+    w, h = size
+    xs = (np.arange(4 * w) + 0.5) / 4 - cx
+    ys = (np.arange(4 * h) + 0.5) / 4 - cy
+    inside = (xs[None, :] ** 2 + ys[:, None] ** 2) < r * r
+    share = inside.reshape(h, 4, w, 4).mean(axis=(1, 3))
+    mask = Image.fromarray(np.rint(share * 255).astype(np.uint8))
+    return mask.filter(ImageFilter.GaussianBlur(1))
 
 
 def _longest_side(corners) -> float:
@@ -75,16 +91,17 @@ def compose(
         )
     base = open_layout_image(layout)
     for face, slot in zip(faces, layout.slots):
-        image, square, scale = face.image, face.square, 1.0
+        image, square = face.image, face.square
+        mask = _mask(image.size, square)
         side = square[1][0] - square[0][0]
         longest = _longest_side(slot.corners)
-        if longest < side / 2:
+        if longest < side / 2:  # scale face and mask down together, so the warp does not alias
             scale = 2 * longest / side
             new = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
             sx, sy = new[0] / image.width, new[1] / image.height
             image = image.resize(new, Image.Resampling.LANCZOS)
+            mask = mask.resize(new, Image.Resampling.LANCZOS)
             square = [(x * sx, y * sy) for x, y in square]
-        mask = _mask(image.size, square, scale)
         coeffs = pillow_coeffs(homography(square, slot.corners))
         warp = Image.Transform.PERSPECTIVE
         warped = image.transform(base.size, warp, coeffs, Image.Resampling.BICUBIC)
@@ -95,11 +112,16 @@ def compose(
     return base
 
 
+MAX_WIDTH = 8192
+
+
 def parse_size(text: str) -> tuple[int, int]:
-    match = re.fullmatch(r"(\d+)x(\d+)", text)
+    match = re.fullmatch(r"([0-9]+)x([0-9]+)", text)
     if not match or int(match[1]) <= 0 or int(match[2]) <= 0:
         raise GhgError(f"size {text!r} is not WIDTHxHEIGHT in whole pixels, such as 1440x720")
     w, h = int(match[1]), int(match[2])
     if w != 2 * h:
         raise GhgError(f"size {text!r} is not 2:1")
+    if w > MAX_WIDTH:
+        raise GhgError(f"size {text!r} is wider than {MAX_WIDTH}")
     return w, h
