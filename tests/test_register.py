@@ -5,6 +5,7 @@ from PIL import Image
 pytest.importorskip("cv2")
 
 from synth import make_affine, paint_ring, synth_layout, true_corners
+from synth import two_touching as synth_two_touching
 
 from garmin_hero_generator import register as reg
 from garmin_hero_generator.devices import get_device
@@ -18,10 +19,7 @@ def grey(image):
 
 
 def two_touching(rolls=(-22, 22), squash=(0.85, 0.9)):
-    return [
-        make_affine(DEVICE, (700, 500), 0.75, rolls[0], squash[0], 30),
-        make_affine(DEVICE, (1150, 480), 0.8, rolls[1], squash[1], -50),
-    ]
+    return synth_two_touching(DEVICE, rolls, squash)
 
 
 def test_find_screens_touching():

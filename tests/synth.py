@@ -73,3 +73,11 @@ def paint_ring(rgba, centre, r_in, r_out, start, stop, colour=(0, 0, 0)):
     rgba = rgba.copy()
     rgba[sel] = (*colour, 255)
     return rgba
+
+
+def two_touching(device, rolls=(-22, 22), squash=(0.85, 0.9)) -> list[Affine]:
+    """Two watches at scales 0.75 and 0.8 whose cases overlap and whose screens do not."""
+    return [
+        make_affine(device, (700, 500), 0.75, rolls[0], squash[0], 30),
+        make_affine(device, (1150, 480), 0.8, rolls[1], squash[1], -50),
+    ]

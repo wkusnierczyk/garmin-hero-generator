@@ -67,7 +67,7 @@ def _number_pair(value) -> bool:
     )
 
 
-def _convex_clockwise(corners) -> bool:
+def convex_clockwise(corners) -> bool:
     """Finite, and every turn the same way: clockwise on screen (y down), so not mirrored."""
     if not all(math.isfinite(v) for corner in corners for v in corner):
         return False
@@ -110,7 +110,7 @@ def load_layout(directory: Path) -> Layout:
             isinstance(corners, list) and len(corners) == 4 and all(map(_number_pair, corners))
         ):
             raise GhgError(f"{directory}: slot {k} needs four corners, each two numbers")
-        if not _convex_clockwise(corners):
+        if not convex_clockwise(corners):
             raise GhgError(
                 f"{directory}: slot {k}'s corners must be finite and form a convex quadrilateral,"
                 " clockwise from the top left"
@@ -186,3 +186,13 @@ def open_lfs_checked(path: Path) -> Image.Image:
 def open_layout_image(layout: Layout) -> Image.Image:
     with open_lfs_checked(layout.image_path) as image:
         return image.convert("RGB")
+
+
+def write_layout(directory: Path, data: dict) -> None:
+    """``layout.json``, with each slot on a line of its own."""
+    head = [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}," for k, v in data.items()]
+    head = [line for line, key in zip(head, data) if key != "slots"]
+    slots = [json.dumps(slot, ensure_ascii=False) for slot in data["slots"]]
+    body = ",\n".join(f"    {slot}" for slot in slots)
+    text = "{\n" + "\n".join(head) + '\n  "slots": [\n' + body + "\n  ]\n}\n"
+    (Path(directory) / "layout.json").write_text(text, encoding="utf-8")
