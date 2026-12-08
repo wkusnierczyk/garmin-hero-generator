@@ -341,9 +341,9 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    px from the display's centre), is the visible circle nearest the display's edge (208), and
    what the eye compares the face against.
    - **Rays.** 720 rays, evenly spaced in angle in the render, start at the display's centre and
-     cover radii r_t − 5 to r_t + 4.75 in 0.25 px steps. Each sample is mapped into the layout through steps
-     1–2's map, so the rays are not evenly spaced in the layout. The layout is blurred at sigma
-     0.8 and sampled bilinearly.
+     cover radii r_t − 5 to r_t + 4.75 in 0.25 px steps. Each sample is mapped into the layout
+     through steps 1–2's map, so the rays are not evenly spaced in the layout. The layout is
+     blurred at sigma 0.8 and sampled bilinearly.
    - **A ray finds the ring** when its brightest sample is at least 15 grey levels above the
      median of that ray's samples. The ring's point is that brightest sample's layout position. A
      ray that leaves the image finds nothing.
@@ -400,17 +400,18 @@ format does not change.
 | r0 | the mean of the fitted semi-axes of the reference's own dark disc, at the same threshold |
 | the bezel ring | radius 200 to 305 in the render, centred on the display |
 | high-pass for the half-turn guard | blurred at sigma 1, minus a Gaussian blur at sigma 6 (render) and 4 (layout) |
-| the tick ring (reference) | measured on the render flattened on white, blurred at sigma 0.8: rays from the display's centre at 228 ± 5, fitted as above; the centre from the conic, the radius the mean of its semi-axes. Circular to 0.16 px |
-| the tick ring (search) | 720 rays at r_t ± 5, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
+| the tick ring (reference) | measured on the render flattened on white, blurred at sigma 0.8: rays from the display's centre at 223 to 232.75, fitted as above; the centre from the conic, the radius the mean of its semi-axes. Circular to 0.16 px |
+| the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
 the roll, both correlations, and a cross-check between the two anchors. The cross-check is the
 largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
-map and under the final map, over 720 points round the edge (point for point, not curve to curve). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A
-slot over 4 px is flagged: the ring or the disc has likely been found on something else. (A
-spread of the gap to the ring, measured on the final map, would only repeat the ring's own fit.) A slot it
-cannot register, or registers badly, gets its corners by hand (`--slot`).
+map and under the final map, over 720 points round the edge (point for point, not curve to
+curve). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A slot over 4 px is flagged: the ring
+or the disc has likely been found on something else. (A spread of the gap to the ring, measured on
+the final map, would only repeat the ring's own fit.) A slot it cannot register, or registers
+badly, gets its corners by hand (`--slot`).
 
 **The affine, for every variant.** The map is an affine for every layout, the steep variant `c`
 (pitch 35, yaw 40) included. Interior points may then sit a few pixels from where a true
@@ -515,13 +516,15 @@ and the layouts drawn from it are committed to this public repository and shippe
   rolls of up to L − 3 either way: the corners found are within 0.5 px of the corners used.
 - **The tick-ring anchor**:
   - **The ring decides.** A synthetic layout whose watch is at scale 0.7 or more (the render's
-    own ring is too faint to be found at 0.5; see step 3), where the dark disc is grown by 6 px in
+    own ring is too faint to be found at 0.5; see step 3), where the dark disc is grown by 4 px in
     the render (an arc of 90 degrees painted screen-black outside it), while the ring keeps its
     known affine. The final corners are within 0.5 px of that affine turned to step 2's 12
     o'clock (the painted arc lies in the bezel ring step 2 correlates on, and moved the roll by
-    0.12 degree in review), and differ from steps 1–2's by more than 1 px. The cross-check may
-    flag the slot (the growth moves steps 1–2's corners about 4 to 6 px); the test does not
-    depend on it.
+    0.12 degree in review), and differ from steps 1–2's by more than 1 px. The growth moves steps 1–2's
+    corners by about 2.8 to 4.8 px, so the cross-check may flag the slot; the test does not
+    depend on it. (A 6 px growth shifts the first estimate by the whole ±5 px search window
+    and the ring's peak to its edge: 0.5 to 0.9 px off in review. The owner chose the smaller
+    growth over a wider window, which would reach a faint line at r ≈ 221.)
   - **Fallback.** The ring painted screen-black on more than half the rays of one watch: that
     slot keeps steps 1–2's map and is flagged.
 - `register` on the stored `4b-white`, the spike's layout: re-registered with the tick-ring anchor,
