@@ -69,7 +69,8 @@ ghg list [--preview] [--watches N] [--device ID]
 ghg show <layout>
 ghg generate --layout <id> --faces <image>... [-o hero.png] [--size 1440x720]
 ghg prompt [<description>] --watches N [--device ID] [limits and canvas options]
-ghg register <image> --id <id> --device <id> --prompt-file <file> [--layouts <dir>]
+ghg register <image> --id <id> --watches N --device <id> --prompt-file <file>
+             [--made-from <layout>] [--layouts <dir>]
 ghg check [<layout>...]
 ghg devices
 ```
@@ -170,7 +171,8 @@ everything about screen content replaced by the blank-screen rule.
 
 `ghg prompt --preset <layout>` prints the prompt a stored layout was made with, unchanged, and
 `ghg prompt --presets` lists the layouts that have one. On standard error the command names what
-to attach: the device's blank reference render.
+to attach: the device's blank reference render for a layout generated afresh, or, for a layout
+made by editing another (its metadata's `made_from`), that other layout's image.
 
 ### `ghg register`
 
@@ -178,9 +180,11 @@ Adds a layout from an image the model returned. It writes into `--layouts <dir>`
 `./layouts`, and never into the installed package; in this repository the directory is
 `src/garmin_hero_generator/data/layouts`. It:
 
-1. brings the image to 2:1: where the margins allow, the longer dimension is trimmed evenly;
-   where a watch would be cut, the sides are padded with the background colour instead. The result
-   must be at least 2000 px wide (the hand fix worked at that size) and have a plain background;
+1. brings the image to 2:1, evenly on both sides, with the background colour for any padding. An
+   image narrower than 2:1 (a 16:9 one, say) has its height trimmed where the margins allow, and
+   otherwise its sides padded. An image wider than 2:1 has its width trimmed where the margins
+   allow, and otherwise its top and bottom padded. The result must be at least 2000 px wide (the
+   hand fix worked at that size) and have a plain background;
 2. finds the watches and, for each, the perspective mapping from the device's display to the
    screen in the image (see [Registration](#registration));
 3. writes `<dir>/<id>/` with the image, the metadata, the prompt and a preview filled with the
@@ -226,6 +230,7 @@ src/garmin_hero_generator/data/
   "size": [2880, 1440],
   "background": "#ffffff",
   "source": {"model": "…", "date": "2026-12-09"},
+  "made_from": null,
   "slots": [
     {
       "corners": [[412.3, 301.8], [806.1, 344.0], [771.5, 742.9], [380.2, 690.4]],
@@ -241,6 +246,10 @@ pixel, so that a pixel's centre is at a half; `register` converts from OpenCV's 
 puts pixel centres on whole numbers. Four points define the perspective mapping completely, they
 can be read and corrected by hand, and they are all the fill needs.
 
+`made_from` is `null` for a layout generated from the blank reference, and the id of the layout it
+was edited from otherwise (a black twin's white one, `register --made-from`). Its `prompt.txt` is
+then the edit prompt, and the image to attach to it is that layout's `layout.png`.
+
 ## Registration
 
 Done once per layout, by `ghg register`; never at fill time. Every face of the family is captured
@@ -251,7 +260,8 @@ the face.
 forbids it, and `register` checks it), so each shows as a separate large dark blob, however the
 cases, straps and shadows touch or tuck. Each blob gives a window around it, and matching is done
 within that window, so that features of one watch are never matched to another. The number of blobs
-must equal the number of watches the prompt asked for. On a black background the background is
+must equal `--watches`, which `register` requires: the prompt is free text, and an edit prompt
+may not state the count at all. On a black background the background is
 dark too, but each screen stays a separate blob, closed off by its bezel; blobs that touch the
 image's edge are background and are dropped.
 
@@ -269,11 +279,17 @@ that tests this on one real blank layout (see [Order of work](#order-of-work)).
 
 If the bezel's features alone do not register well enough, the fallbacks, in order:
 
-1. **The dark disc's edge.** On this device the inner bezel is as black as the screen, so a blank
-   screen has no outline of its own: the dark blob is the screen and the inner bezel together, 492
-   px across in the render against a display of 416. Its edge is still a sharp ellipse, concentric
-   with the display. Fitting it fixes the screen's centre, tilt and size (scaled by 416/492, a ratio
-   kept in the device's metadata); the features then only have to supply the roll.
+1. **The dark disc's edge as a further constraint.** On this device the inner bezel is as black as
+   the screen, so a blank screen has no outline of its own: the dark blob is the screen and the inner
+   bezel together, a circle 492 px across in the render, concentric with the display of 416. Its
+   edge in the layout is a sharp curve, many points long. The homography is refined so that it maps
+   that circle (its radius kept in the device's metadata) onto those edge points while still mapping
+   the feature matches it has onto theirs. The circle is mapped through the homography, never the
+   ellipse scaled: perspective does not keep concentric circles concentric, and an ellipse scaled by
+   416/492 would put the display off by several pixels. A circle's image fixes only five of the
+   homography's eight degrees of freedom, so this still needs a few good feature matches (at least
+   three, spread round the bezel) to fix the roll and the rest. With fewer, the slot is not
+   registered automatically.
 2. **Corners given by hand** with `--slot`, which the format already allows.
 
 **The check that matters** is the preview: a test card (a grid, a ring at the display's edge, the
@@ -419,7 +435,7 @@ variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24
 - **(call)** A black layout is made from its white twin by an edit in the same model ("replace
   only the background with flat pure black; move nothing"), so the two of a pair show the same
   arrangement. Each is registered on its own all the same, since an edit may move a watch by a
-  few pixels. Where the edit does not hold the arrangement, the black one is generated afresh from
+  few pixels, with `made_from` naming its white twin. Where the edit does not hold the arrangement, the black one is generated afresh from
   the white one's prompt with the background changed.
 - **Six watches at 1440x720** are small: each screen is about 150 px across in the store's
   image. Whether six still reads is for the owner's eye on the first one.
