@@ -35,3 +35,4 @@ jobs:
         run: |
           /tmp/fresh/bin/ghg --version
           /tmp/fresh/bin/ghg devices
+          /tmp/fresh/bin/ghg list

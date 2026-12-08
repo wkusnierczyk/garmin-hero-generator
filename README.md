@@ -22,7 +22,11 @@ The command is `ghg`, or `garmin-hero-generator` in full.
 
 ```bash
 ghg devices        # the watch models the tool knows, with their display size
+ghg list           # the layouts: id, watches, device, description (--watches N, --device ID)
+ghg show 4b-white  # one layout's slots, left to right, with their relative sizes
 ```
+
+`--layouts DIR` points `list` and `show` at a directory of layouts other than the installed ones.
 
 ## Licence
 
