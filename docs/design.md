@@ -341,7 +341,7 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    px from the display's centre), is the visible circle nearest the display's edge (208), and
    what the eye compares the face against.
    - **Rays.** 720 rays, evenly spaced in angle in the render, start at the display's centre and
-     cover radii r_t ± 5 in 0.25 px steps. Each sample is mapped into the layout through steps
+     cover radii r_t − 5 to r_t + 4.75 in 0.25 px steps. Each sample is mapped into the layout through steps
      1–2's map, so the rays are not evenly spaced in the layout. The layout is blurred at sigma
      0.8 and sampled bilinearly.
    - **A ray finds the ring** when its brightest sample is at least 15 grey levels above the
@@ -349,18 +349,23 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
      ray that leaves the image finds nothing.
    - **Coverage first.** If fewer than half the rays (360) find the ring, the slot keeps steps 1–2's
      map, the dark-disc affine with step 2's roll, and is flagged. On `4b-white` the ring was found
-     on 66% to 88% of rays (slot 2 lowest), so small watches will come close to this limit.
+     on 65% to 89% of rays (slot 2 lowest), so small watches will come close to this limit. That is
+     only because the model draws the ring bolder than the render: the render's own ring, warped
+     to half size, is found on 12% to 25% of rays.
    - **The fit.** A conic is fitted by least squares to the found points (Hartley-normalised:
-     centred, scaled to unit mean distance). Each point's residual is the first-order distance
+     centred, scaled to unit RMS distance). Each point's residual is the first-order distance
      |pᵀCp| / ‖∇(pᵀCp)‖, in layout pixels. A point is dropped when its residual is at least
      max(1.5 px, twice the 70th percentile of the kept points' residuals), and the conic is
-     refitted, four rounds in all. The ellipse's centre e_t, semi-axes a_t ≥ b_t and angle θ_t
+     refitted, four rounds in all; every found point is tested again each round, so a dropped
+     point can come back. The ellipse's centre e_t, semi-axes a_t ≥ b_t and angle θ_t
      all come from that final conic.
    - **The map.** The circle-to-ellipse affine of step 1, with the ring in place of the dark disc:
      A_t(ρ) = R(θ_t) · diag(a_t / r_t, b_t / r_t) · R(ρ − θ_t), p_layout = A_t(ρ) · (p_ref − c_t) +
-     e_t. ρ is the one value (closed form) for which A_t(ρ) · (0, −1) points the same way as steps
-     1–2's map's 12 o'clock direction, u = A(ρ₂) · (0, −1). With S = R(θ_t) · diag(a_t / r_t,
-     b_t / r_t), R(ρ − θ_t) · (0, −1) must be parallel to S⁻¹ u, which fixes ρ − θ_t.
+     e_t. ρ is the one value for which A_t(ρ) · (0, −1) points the same way as steps 1–2's map's
+     12 o'clock direction, u = A(ρ₂) · (0, −1). With S = R(θ_t) · diag(a_t / r_t, b_t / r_t),
+     R(ρ − θ_t) · (0, −1) must be a positive multiple of v = S⁻¹ u (not merely parallel: the
+     opposite direction is the half turn). As R(φ) · (0, −1) = (sin φ, −cos φ), that is
+     ρ − θ_t = atan2(v_x, −v_y).
    - **Background.** The ring lies inside the dark area, so the background should not reach it. That
      holds on white (`4b-white`); on black it is untested, like the rest of the method
      ([below](#registration)).
@@ -401,8 +406,8 @@ format does not change.
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
 the roll, both correlations, and a cross-check between the two anchors. The cross-check is the
-largest distance, in layout pixels, between the display's edge under steps 1–2's map and under the
-final map, over 720 points round the edge. On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A
+largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
+map and under the final map, over 720 points round the edge (point for point, not curve to curve). On `4b-white` it is 1.28, 1.40, 2.35 and 1.40 px. A
 slot over 4 px is flagged: the ring or the disc has likely been found on something else. (A
 spread of the gap to the ring, measured on the final map, would only repeat the ring's own fit.) A slot it
 cannot register, or registers badly, gets its corners by hand (`--slot`).
@@ -506,13 +511,17 @@ and the layouts drawn from it are committed to this public repository and shippe
   description), and `ghg prompt` with the description as an argument, piped, and over several lines.
 - Every stored layout: `ghg check`.
 - `register`, on synthetic layouts made by warping the reference render with **known affines**
-  (so the method can recover them exactly), with two watches touching and rolls of up to L − 3
-  either way: the corners found are within 0.5 px of the corners used.
+  (so the method can recover them exactly), at scale 0.7 or more, with two watches touching and
+  rolls of up to L − 3 either way: the corners found are within 0.5 px of the corners used.
 - **The tick-ring anchor**:
-  - **The ring decides.** A synthetic layout where the dark disc is grown by 6 px on one side (an
-    arc of 90 degrees painted screen-black outside it), while the ring keeps its known affine. The
-    final corners are within 0.5 px of the ring's, they differ from steps 1–2's by more than
-    1 px, and the 12 o'clock direction is step 2's within 0.1 degree.
+  - **The ring decides.** A synthetic layout whose watch is at scale 0.7 or more (the render's
+    own ring is too faint to be found at 0.5; see step 3), where the dark disc is grown by 6 px in
+    the render (an arc of 90 degrees painted screen-black outside it), while the ring keeps its
+    known affine. The final corners are within 0.5 px of that affine turned to step 2's 12
+    o'clock (the painted arc lies in the bezel ring step 2 correlates on, and moved the roll by
+    0.12 degree in review), and differ from steps 1–2's by more than 1 px. The cross-check may
+    flag the slot (the growth moves steps 1–2's corners about 4 to 6 px); the test does not
+    depend on it.
   - **Fallback.** The ring painted screen-black on more than half the rays of one watch: that
     slot keeps steps 1–2's map and is flagged.
 - `register` on the stored `4b-white`, the spike's layout: re-registered with the tick-ring anchor,
@@ -525,8 +534,10 @@ and the layouts drawn from it are committed to this public repository and shippe
   | 1 | `[[244.4, 442.6], [516.03, 357.65], [598.2, 655.28], [326.56, 740.23]]` |
   | 2 | `[[663.17, 186.98], [860.71, 199.91], [841.9, 416.8], [644.36, 403.87]]` |
   | 3 | `[[1056.42, 409.02], [1345.98, 430.66], [1324.89, 741.71], [1035.33, 720.07]]` |
-  | 4 | `[[1666.34, 270.64], [1859.64, 221.13], [1912.78, 433.51], [1719.49, 483.02]]` | This, not the synthetic layouts (whose
-  texture matches exactly), is what tests the half-turn guard.
+  | 4 | `[[1666.34, 270.64], [1859.64, 221.13], [1912.78, 433.51], [1719.49, 483.02]]` |
+
+  This, not the synthetic layouts (whose texture matches exactly), is what tests the half-turn
+  guard.
 
 ## Approaches considered
 
