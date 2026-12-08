@@ -1,0 +1,12 @@
+{
+  "id": "epix2pro47mm",
+  "name": "epix Pro (Gen 2) 47 mm",
+  "display_size": [416, 416],
+  "shape": "round",
+  "render_size": [646, 887],
+  "display_centre": [329.67, 445.85],
+  "display_radius": 208.0,
+  "dark_disc_centre": [329.04, 445.79],
+  "dark_disc_radius": 245.7,
+  "bezel_ring": [200, 305]
+}

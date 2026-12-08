@@ -1,0 +1,20 @@
+{
+  "id": "4b-white",
+  "description": "four scattered, two near and two further back",
+  "device": "epix2pro47mm",
+  "size": [2000, 1000],
+  "background": "#ffffff",
+  "source": {"model": "Gemini (neon)", "date": "2026-12-08"},
+  "made_from": null,
+  "roll_limit": 15,
+  "slots": [
+    {"corners": [[244.99, 443.53], [517.42, 357.94], [599.19, 654.13], [326.75, 739.72]],
+     "note": "left, near"},
+    {"corners": [[663.04, 186.19], [859.92, 201.41], [841.18, 417.53], [644.31, 402.31]],
+     "note": "left of centre, further back"},
+    {"corners": [[1055.02, 407.4], [1345.52, 431.51], [1324.45, 742.08], [1033.94, 717.96]],
+     "note": "right of centre, near, the largest"},
+    {"corners": [[1667.44, 272.04], [1860.3, 221.15], [1913.11, 432.17], [1720.25, 483.05]],
+     "note": "right, further back"}
+  ]
+}

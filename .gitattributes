@@ -1,0 +1,1 @@
+src/garmin_hero_generator/data/**/*.png filter=lfs diff=lfs merge=lfs -text

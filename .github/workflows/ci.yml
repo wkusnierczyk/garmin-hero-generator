@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Test
+        run: pytest
+      - name: Check the layouts
+        run: ghg check
+      - name: Build
+        run: python -m build
+      - name: Install the wheel in a fresh environment
+        run: |
+          python -m venv /tmp/fresh
+          /tmp/fresh/bin/pip install dist/*.whl
+      - name: Smoke-test the installed command
+        run: |
+          /tmp/fresh/bin/ghg --version
+          /tmp/fresh/bin/ghg devices
+          /tmp/fresh/bin/ghg list
+          /tmp/fresh/bin/python tests/make_faces.py faces 4
+          /tmp/fresh/bin/ghg generate --layout 4b-white --faces faces/*.png -o hero.png
+          /tmp/fresh/bin/python -c "from PIL import Image; assert Image.open('hero.png').size == (1440, 720)"

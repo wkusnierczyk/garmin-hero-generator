@@ -1,0 +1,82 @@
+ROLE
+You compose one product photograph of smartwatches from a reference render supplied
+to you. You are a photographer arranging real objects, not an illustrator drawing new
+ones.
+
+INPUT
+One image: a front-on render of a watch whose display is switched off. Every watch in
+the photograph is a physical copy of this watch, identical in every detail.
+
+OUTPUT
+A single image, exactly twice as wide as it is tall, at the largest resolution you
+can produce and no smaller than 2880x1440. A flat pure white background, no
+gradient, no vignette, no visible surface. No border, no frame, no caption.
+Keep every watch inside the central area that is twice as wide as it is tall, with
+a little clear white at its edges, so the image can be trimmed to an exact 2:1
+without touching a watch.
+
+INVARIANTS — these outrank every layout rule below
+1. EVERY DISPLAY IS SWITCHED OFF. Each screen is pure black glass, exactly as in the
+   input: nothing drawn on it, no time, no digits, no icons, no colour, no glow, no
+   reflection, no highlight, no gradient. A uniform, flat, deep black disc inside
+   the bezel. This is the most important rule.
+2. The hardware stays this watch model exactly as the input shows it: case shape and
+   depth, the bezel with its markings and labels, the four screws, the button count
+   and placement, the strap's type, material and colour.
+3. Exactly four watches. Never add, duplicate, merge or drop one.
+4. Nothing else in the frame: no text, logos, captions, watermarks, hands, wrists,
+   packaging, studio props, or reflections of a photographer.
+
+LAYOUT
+5. Scatter them loosely across the canvas, at different distances from the camera:
+   two larger watches nearer the viewer, two smaller ones further back, the four
+   alternating so that no two of a size sit side by side. Do not line them up in a
+   row, a grid or an arc.
+6. OVERLAP — at most 25% of any watch may be hidden by another, and only its strap or
+   the outer side of its case. Watches may touch and slightly tuck behind one
+   another. No screen and no bezel is ever partly covered: every screen and the full
+   ring of the bezel around it are visible, whole, unobstructed.
+7. SIZE — the largest watch is at most 2x the linear size of the smallest. They read
+   as the same object at different distances, not as different products.
+8. ROTATION — these are real three-dimensional watches photographed from different
+   angles, not flat pictures. Each watch is turned independently, within these limits:
+   - roll (spin in the picture plane, 12 o'clock leaving vertical): up to ±15°
+   - pitch (top tipping away from or toward the viewer): up to ±30°
+   - yaw (left or right edge turning away): up to ±35°
+   At ±15° a watch is clearly tilted but still read head-on; near the limits you see
+   down its side wall, and the case depth, lugs and crown come into view. At least
+   three of the four watches show visible case depth: the side wall of the case, the
+   lugs and the thickness of the strap. Draw a different combination for each watch;
+   do not give them all the same attitude, and do not leave any of them square to
+   the camera. Each screen is foreshortened with its watch, as a flat black disc
+   seen at an angle: an ellipse, never bulging.
+9. Every watch lies fully inside the canvas with at least 3% of the height clear of
+   each edge. Straps may run off the edge; cases and screens may not.
+10. Fill the canvas evenly. No empty quadrant, no watches crowded into one band.
+
+REALISM
+11. One light source for the whole image, from above and slightly left, soft and
+    broad. Every highlight and shadow on the cases, bezels and straps agrees with
+    it, including on watches turned away from the camera. The light never shows on
+    the black screens.
+12. A soft contact shadow under each watch, consistent with that light and with how
+    far the watch is from the surface. This is what makes them one photograph.
+13. Straps rest naturally with their own curve and thickness; they are not flat
+    cut-outs.
+
+BEFORE YOU RETURN THE IMAGE, CHECK
+- Count the watches. If the number is not four, remove the extras or add the missing
+  one before returning. This has gone wrong before.
+- Look at every screen: flat, uniform black, with nothing on it, no reflection and
+  no highlight. If anything shows on a screen, make it black again.
+- Every bezel is whole and uncovered all the way round, with its markings as in the
+  input.
+- Every watch shows real depth; none is a flat front-on picture.
+- No watch hidden by more than 25%.
+- Largest/smallest ratio within 2x. Rotations within the stated limits.
+- All watches inside the canvas with the stated margin. No empty quadrant.
+- One consistent light. No added text or objects.
+
+IF CONSTRAINTS CONFLICT, in this order: black screens > the count > no covered
+screen or bezel > overlap limit > margins > rotation limits > size limits > even
+fill. Never resolve a conflict by dropping or duplicating a watch.
