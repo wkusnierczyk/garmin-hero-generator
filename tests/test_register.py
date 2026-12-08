@@ -121,11 +121,34 @@ def test_fallback():
 
 
 def test_rays_leaving_image():
-    truth = make_affine(DEVICE, (1000, 500), 0.8, 0, 0.9, 30)
-    images = reg.Images(grey(synth_layout(DEVICE, [truth])), reg.reference(DEVICE, (255,) * 3))
-    off = reg.Affine(truth.A, truth.t + (990, 0))  # the display's centre at x = 1990
-    result = reg.tick_anchor(images, off, DEVICE)
-    assert result.affine is None and result.rays < reg.TICK_MIN_RAYS
+    """Rays that leave the image find nothing, though the border beyond a white image would
+    read as a dark band and its edge as a peak (45 of these rays would count without it)."""
+    white = np.full((1000, 2000), 255, np.uint8)
+    images = reg.Images(white, white)
+    c = np.asarray(DEVICE.display_centre)
+    at_edge = reg.Affine(np.eye(2), np.array([1775.0, 500.0]) - c)
+    result = reg.tick_anchor(images, at_edge, DEVICE)
+    assert result.rays == 0 and result.affine is None
+
+
+def test_watch_near_edge():
+    truth = make_affine(DEVICE, (1780, 500), 0.8, 5, 0.9, 30)  # the case runs off the right
+    (slot,) = reg.register_image(synth_layout(DEVICE, [truth]), DEVICE, 1, 15, (255,) * 3)
+    assert np.abs(np.array(slot.corners) - true_corners(DEVICE, truth)).max() < 0.5
+    assert slot.flags == []
+
+
+def test_cut_screen_not_counted():
+    """A screen the image's left edge cuts is not a screen, also once padding has moved it off
+    the edge: the edge that counts is the model's image's, not the padded canvas's."""
+    big = make_affine(DEVICE, (1200, 675), 1.6, 0)  # touches top and bottom: the sides are padded
+    cut = make_affine(DEVICE, (120, 675), 0.8, 0)  # its screen runs off the left edge
+    image = synth_layout(DEVICE, [big, cut], size=(2400, 1350))
+    assert len(reg.find_screens(grey(image))) == 1
+    padded, background, box = reg.normalise(image)
+    assert padded.size == (2700, 1350) and box == (150, 0, 2550, 1350)
+    with pytest.raises(GhgError, match="found 1 screens"):
+        reg.register_image(padded, DEVICE, 2, 15, background, box)
 
 
 def test_degenerate_conic_falls_back(monkeypatch):
@@ -152,33 +175,36 @@ def content(size, box, background=(255, 255, 255)):
 
 
 def test_normalise_trims_height():
-    out, background = reg.normalise(content((2400, 1350), (1000, 175, 1400, 1175)))
+    out, background, box = reg.normalise(content((2400, 1350), (1000, 175, 1400, 1175)))
+    assert box == (0, 0, 2400, 1200)
     assert out.size == (2400, 1200) and background == (255, 255, 255)
     assert np.asarray(out)[100:1100, 1000:1400].max() == 0  # the content, intact
     assert (np.asarray(out) == 0).all(axis=2).sum() == 400 * 1000
 
 
 def test_normalise_pads_sides():
-    out, _ = reg.normalise(content((2400, 1350), (1000, 0, 1400, 1350)))
+    out, _, box = reg.normalise(content((2400, 1350), (1000, 0, 1400, 1350)))
+    assert box == (150, 0, 2550, 1350)
     assert out.size == (2700, 1350)
     assert (np.asarray(out) == 0).all(axis=2).sum() == 400 * 1350
     assert np.asarray(out)[:, :150].min() == 255 and np.asarray(out)[:, -150:].min() == 255
 
 
 def test_normalise_trims_width():
-    out, _ = reg.normalise(content((2600, 1100), (500, 100, 2100, 1000)))
+    out, *_ = reg.normalise(content((2600, 1100), (500, 100, 2100, 1000)))
     assert out.size == (2200, 1100)
     assert (np.asarray(out) == 0).all(axis=2).sum() == 1600 * 900
 
 
 def test_normalise_pads_height():
-    out, _ = reg.normalise(content((2600, 1100), (0, 100, 2600, 1000)))
+    out, _, box = reg.normalise(content((2600, 1100), (0, 100, 2600, 1000)))
+    assert box == (0, 100, 2600, 1200)
     assert out.size == (2600, 1300)
     assert (np.asarray(out) == 0).all(axis=2).sum() == 2600 * 900
 
 
 def test_normalise_odd_width():
-    out, _ = reg.normalise(content((2401, 1350), (1000, 175, 1400, 1175)))
+    out, *_ = reg.normalise(content((2401, 1350), (1000, 175, 1400, 1175)))
     assert out.size[0] == 2 * out.size[1] and out.size[0] >= 2401
 
 

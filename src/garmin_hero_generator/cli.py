@@ -16,10 +16,12 @@ from .check import check_and_report, check_layout, write_preview
 from .devices import get_device, load_devices
 from .errors import GhgError
 from .fill import compose, load_face, parse_size
+from .geometry import apply, homography
 from .layouts import (
     convex_clockwise,
     find_layouts,
     get_layout,
+    layouts_root,
     load_layout,
     open_lfs_checked,
     write_layout,
@@ -224,6 +226,65 @@ def _report(k: int, slot, hand: bool) -> str:
     )
 
 
+MAX_ROLL = 170.0  # so that the searched window, 10 more, stays within a half turn
+
+
+def _made_from(layout_id: str, root: Path, device) -> float:
+    """The source layout's roll limit, looked up in ``root`` and then among the installed ones."""
+    for place in (root, layouts_root()):
+        if (place / layout_id / "layout.json").exists():
+            source = get_layout(layout_id, place)
+            if source.device != device.id:
+                raise GhgError(
+                    f"--made-from {layout_id} shows {source.device}, not {device.id} (--device)"
+                )
+            return source.roll_limit
+    raise GhgError(f"--made-from: no layout {layout_id!r} in {root} or among the installed ones")
+
+
+def _centre_x(corners) -> float:
+    """The x of the display's centre under the slot's mapping, as ``ghg check`` orders slots."""
+    square = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    return float(apply(homography(square, corners), [(0.5, 0.5)])[0, 0])
+
+
+def _arrange(slots: list, hand: dict, watches: int) -> list:
+    """(corners, registered slot or None for a slot given by hand) in left-to-right order. With
+    every screen found, ``--slot K`` replaces slot K's corners; with some missing, the hand slots
+    fill them, and each must land at its own number among all the slots."""
+    if len(slots) == watches:
+        rows = [(hand.get(k, slot.corners), slot) for k, slot in enumerate(slots, 1)]
+        ordered = sorted(rows, key=lambda row: _centre_x(row[0]))
+        if [id(row[1]) for row in ordered] != [id(row[1]) for row in rows]:
+            warn(
+                "the corners given by hand change the slots' order; they are renumbered left to right"
+            )
+        return ordered
+    rows = sorted(
+        [(slot.corners, slot) for slot in slots] + [(c, None) for c in hand.values()],
+        key=lambda row: _centre_x(row[0]),
+    )
+    for k, corners in hand.items():
+        place = next(i for i, row in enumerate(rows, 1) if row[0] is corners)
+        if place != k:
+            raise GhgError(
+                f"--slot {k}: its corners put it at place {place} from the left among the"
+                f" {watches} slots; number a missing screen by its place"
+            )
+    return rows
+
+
+def _kept(target: Path, count: int) -> tuple[list[str] | None, str | None]:
+    """A replaced layout's notes and source date, kept when it has the same number of slots."""
+    try:
+        old = load_layout(target)
+    except GhgError:
+        return None, None
+    if len(old.slots) != count:
+        return None, None
+    return [slot.note for slot in old.slots], old.source.get("date")
+
+
 def cmd_register(args: argparse.Namespace) -> int:
     if not ID_PATTERN.match(args.id):
         raise GhgError(f"the id {args.id!r} must be lower-case letters, digits and hyphens")
@@ -232,14 +293,20 @@ def cmd_register(args: argparse.Namespace) -> int:
     device = get_device(args.device)
     if args.watches < 1:
         raise GhgError("--watches must be at least 1")
+    if args.roll is not None and not (math.isfinite(args.roll) and 0 <= args.roll <= MAX_ROLL):
+        raise GhgError(f"--roll must be from 0 to {MAX_ROLL:g} degrees")
     root = Path(args.layouts or "layouts")
     target = root / args.id
+    for place in (root, target):
+        if place.exists() and not place.is_dir():
+            raise GhgError(f"{place} is not a directory")
     if (target / "layout.json").exists() and not args.force:
         raise GhgError(f"{target} exists; pass --force to replace it")
     roll_limit = DEFAULT_ROLL if args.roll is None else args.roll
-    if args.made_from:
-        source = get_layout(args.made_from, root)
-        roll_limit = source.roll_limit if args.roll is None else args.roll
+    if args.made_from and args.roll is None:
+        roll_limit = _made_from(args.made_from, root, device)
+    elif args.made_from:
+        _made_from(args.made_from, root, device)
     hand = _hand_slots(args.slot or [], args.watches)
     try:
         prompt = Path(args.prompt_file).read_text(encoding="utf-8")
@@ -248,28 +315,34 @@ def cmd_register(args: argparse.Namespace) -> int:
     if not prompt.strip():
         raise GhgError(f"the prompt {args.prompt_file} is empty")
     with open_lfs_checked(Path(args.image)) as image:
-        layout_image, background = reg.normalise(image)
+        layout_image, background, content = reg.normalise(image)
     width, height = layout_image.size
-    slots = reg.register_image(layout_image, device, args.watches, roll_limit, background)
-    corners = [hand.get(k, slot.corners) for k, slot in enumerate(slots, 1)]
+    slots = reg.register_image(
+        layout_image, device, args.watches, roll_limit, background, content, len(hand)
+    )
+    rows = _arrange(slots, hand, args.watches)
+    corners = [row[0] for row in rows]
     sizes = [math.sqrt(_area(c)) for c in corners]
-    centres = [sum(x for x, _ in c) / 4 for c in corners]
+    notes = [_note(_centre_x(c), width, size, sizes) for c, size in zip(corners, sizes)]
+    date = datetime.date.today().isoformat()
+    if args.force:
+        old_notes, old_date = _kept(target, len(rows))
+        if old_notes is not None:
+            notes, date = old_notes, old_date or date
+            print(f"kept the replaced layout's slot notes and date ({date})")
     data = {
         "id": args.id,
         "description": args.description,
         "device": device.id,
         "size": [width, height],
         "background": "#{:02x}{:02x}{:02x}".format(*background),
-        "source": {"model": args.model, "date": datetime.date.today().isoformat()},
+        "source": {"model": args.model, "date": date},
         "made_from": args.made_from,
         "roll_limit": int(roll_limit) if float(roll_limit).is_integer() else roll_limit,
-        "slots": [
-            {"corners": c, "note": _note(x, width, size, sizes)}
-            for c, x, size in zip(corners, centres, sizes)
-        ],
+        "slots": [{"corners": c, "note": note} for c, note in zip(corners, notes)],
     }
-    target.mkdir(parents=True, exist_ok=True)
     try:
+        target.mkdir(parents=True, exist_ok=True)
         layout_image.save(target / "layout.png")
         (target / "prompt.txt").write_text(prompt, encoding="utf-8")
         write_layout(target, data)
@@ -277,11 +350,12 @@ def cmd_register(args: argparse.Namespace) -> int:
         raise GhgError(f"cannot write {target} ({error})") from None
     layout = load_layout(target)
     write_preview(layout)
-    for k, slot in enumerate(slots, 1):
-        print(_report(k, slot, k in hand))
-    for k, slot in enumerate(slots, 1):
-        for flag in [] if k in hand else slot.flags:
-            warn(f"slot {k}: {flag}")
+    for k, (c, slot) in enumerate(rows, 1):
+        print(_report(k, slot, slot is None or c is not slot.corners))
+    for k, (c, slot) in enumerate(rows, 1):
+        if slot is not None and c is slot.corners:
+            for flag in slot.flags:
+                warn(f"slot {k}: {flag}")
     for problem in check_layout(layout):
         warn(problem)
     print(f"wrote {target}; look at {layout.preview_path} before committing it")

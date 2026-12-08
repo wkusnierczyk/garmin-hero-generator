@@ -9,7 +9,7 @@ from PIL import Image
 
 pytest.importorskip("cv2")
 
-from synth import synth_layout, two_touching
+from synth import paint_ring, synth_layout, true_corners, two_touching
 
 import garmin_hero_generator
 from garmin_hero_generator.check import check_layout
@@ -133,8 +133,79 @@ def test_4b_white_oracle():
     if is_lfs_pointer(path):
         pytest.skip("layout.png is a Git LFS pointer")
     oracle = json.loads((Path(__file__).parent / "data" / "4b-white-tick-corners.json").read_text())
-    image, background = reg.normalise(Image.open(path))
-    slots = reg.register_image(image, DEVICE, 4, 15, background)
+    image, background, box = reg.normalise(Image.open(path))
+    slots = reg.register_image(image, DEVICE, 4, 15, background, box)
     for slot, expected in zip(slots, oracle["slots"], strict=True):
         assert np.abs(np.array(slot.corners) - expected).max() < 1.5
         assert slot.flags == []
+
+
+def test_register_layouts_not_a_directory(inputs, capsys):
+    image, prompt, layouts = inputs
+    layouts.write_text("a file")
+    assert run(image, prompt, layouts) == 1
+    assert "not a directory" in capsys.readouterr().err
+
+
+def test_register_made_from_installed(inputs):
+    image, prompt, layouts = inputs
+    assert run(image, prompt, layouts, "--made-from", "4b-white", layout_id="2t-black") == 0
+    twin = load_layout(layouts / "2t-black")
+    assert twin.made_from == "4b-white" and twin.roll_limit == 15
+
+
+@pytest.mark.parametrize("roll", ["inf", "nan", "-5", "400"])
+def test_register_roll_range(inputs, capsys, roll):
+    image, prompt, layouts = inputs
+    assert run(image, prompt, layouts, "--roll", roll) == 1
+    assert "--roll must be" in capsys.readouterr().err
+
+
+def test_register_force_keeps_notes_and_date(inputs, capsys):
+    image, prompt, layouts = inputs
+    assert run(image, prompt, layouts) == 0
+    path = layouts / "2t-white" / "layout.json"
+    data = json.loads(path.read_text())
+    data["slots"][0]["note"] = "edited by hand"
+    data["source"]["date"] = "2026-01-02"
+    path.write_text(json.dumps(data))
+    assert run(image, prompt, layouts, "--force") == 0
+    layout = load_layout(layouts / "2t-white")
+    assert layout.slots[0].note == "edited by hand" and layout.source["date"] == "2026-01-02"
+    assert "kept" in capsys.readouterr().out
+
+
+def _one_screen_hidden(tmp_path):
+    """Two watches, the second's screen painted grey so that it is not found."""
+    truths = two_touching(DEVICE)
+    r0, d = DEVICE.dark_disc_radius, DEVICE.dark_disc_centre
+
+    def paint(rgba, k):
+        return paint_ring(rgba, d, 0, r0 + 2, 0, 359.99, (128, 128, 128)) if k == 1 else rgba
+
+    path = tmp_path / "hidden.png"
+    synth_layout(DEVICE, truths, paint=paint).save(path)
+    corners = true_corners(DEVICE, truths[1]).round(2)
+    return path, ",".join(f"{v:g}" for v in corners.ravel()), corners
+
+
+def test_register_hand_slot_for_missing_screen(inputs, tmp_path, capsys):
+    _, prompt, layouts = inputs
+    image, text, corners = _one_screen_hidden(tmp_path)
+    assert run(image, prompt, layouts) == 1
+    assert "found 1 screens" in capsys.readouterr().err
+    assert run(image, prompt, layouts, "--slot", f"1={text}") == 1
+    assert "place 2" in capsys.readouterr().err
+    assert run(image, prompt, layouts, "--slot", f"2={text}") == 0
+    layout = load_layout(layouts / "2t-white")
+    assert np.allclose(layout.slots[1].corners, corners)
+
+
+def test_register_hand_slot_reorders(inputs, capsys):
+    image, prompt, layouts = inputs
+    far_right = "1700,360,1900,360,1900,560,1700,560"
+    assert run(image, prompt, layouts, "--slot", f"1={far_right}") == 0
+    assert "renumbered" in capsys.readouterr().err
+    layout = load_layout(layouts / "2t-white")
+    assert layout.slots[1].corners[0] == (1700, 360)
+    assert check_layout(layout) == []

@@ -78,10 +78,11 @@ layout is replaced only with `--force`.
 It prints, for each slot, how well the screen's ellipses fitted, the roll it found, and how far the
 two estimates of the display (the dark disc's and the drawn tick ring's) agree. A slot it doubts is
 named in a warning. **Look at the preview** before committing a layout: each test card's green ring
-should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A slot that is off can
-be given by hand, its four corners read off the written `layout.png`, clockwise from the top left:
-`--slot 2=x1,y1,x2,y2,x3,y3,x4,y4`. Each slot's `note` in `layout.json` is a starting point, to edit
-by hand.
+should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A slot that is off, or
+a screen it did not find, can be given by hand, its four corners read off the written `layout.png`,
+clockwise from the top left: `--slot 2=x1,y1,x2,y2,x3,y3,x4,y4`, numbered by its place from the
+left. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a starting point, to edit by
+hand; `--force` keeps the notes and the date of the layout it replaces.
 
 ## Licence
 

@@ -121,16 +121,19 @@ class Blob:
     contour: np.ndarray  # n x 2, continuous
 
 
-def find_screens(grey: np.ndarray) -> list[Blob]:
-    """The dark blobs that can be screens, left to right by their box's centre."""
+def find_screens(grey: np.ndarray, content=None) -> list[Blob]:
+    """The dark blobs that can be screens, left to right by their box's centre. A blob touching
+    the edge of ``content`` (x0, y0, x1, y1: the image as the model drew it, before any padding;
+    the whole image by default) is background, or a screen the edge cuts, and is dropped."""
     height, width = grey.shape
+    cx0, cy0, cx1, cy1 = content or (0, 0, width, height)
     count, labels, stats, _ = cv2.connectedComponentsWithStats((grey < THRESHOLD).astype(np.uint8))
     blobs = []
     for label in range(1, count):
         x, y, w, h, area = (int(v) for v in stats[label])
-        if area < MIN_AREA * grey.size or x == 0 or y == 0:
+        if area < MIN_AREA * grey.size or x <= cx0 or y <= cy0:
             continue
-        if x + w >= width or y + h >= height:
+        if x + w >= cx1 or y + h >= cy1:
             continue
         if not (ASPECT[0] < w / h < ASPECT[1] and area > MIN_FILL * w * h):
             continue
@@ -237,7 +240,10 @@ def roll_search(images: Images, blob: Blob, disc: Disc, device, roll_limit: floa
     fine = [float(r) for r in best + np.arange(-2.0, 2.0001, 0.1) if upright(r)]
     fine_scores = {rho: score(rho) for rho in fine}
     rho = max(fine_scores, key=fine_scores.get)
-    flipped = max((r + 180.0 for r in coarse), key=score)
+    # upside down: the same coarse and fine search, on the window turned by 180 degrees
+    flipped = max(coarse, key=lambda r: score(r + 180.0))
+    near = [float(r) for r in flipped + np.arange(-2.0, 2.0001, 0.1) if upright(r)]
+    flipped = max(near, key=lambda r: score(r + 180.0)) + 180.0
     return RollResult(rho, fine_scores[rho], score(rho, True), score(flipped, True))
 
 
@@ -355,15 +361,25 @@ def register_slot(images: Images, blob: Blob, device, roll_limit: float) -> Slot
     return SlotResult(disc, roll, first, tick, final, check, corners(final, device), flags)
 
 
-def register_image(image: Image.Image, device, watches: int, roll_limit: float, background):
+def register_image(
+    image: Image.Image,
+    device,
+    watches: int,
+    roll_limit: float,
+    background,
+    content=None,
+    by_hand: int = 0,
+):
     """Every slot of a layout image already brought to 2:1, left to right by its display's
-    centre. The number of screens found must be ``watches``."""
+    centre. The number of screens found must be ``watches``, or ``watches - by_hand`` when that
+    many slots are given by hand. ``content`` is as for ``find_screens``."""
     grey = to_grey(np.asarray(image.convert("RGB")))
-    blobs = find_screens(grey)
-    if len(blobs) != watches:
+    blobs = find_screens(grey, content)
+    if len(blobs) != watches and not (by_hand and len(blobs) == watches - by_hand):
+        hand = f", or {watches - by_hand} with the {by_hand} given by --slot" if by_hand else ""
         raise GhgError(
-            f"found {len(blobs)} screens where --watches says {watches}: each screen must be a"
-            " separate dark blob, whole and uncovered"
+            f"found {len(blobs)} screens where --watches says {watches}{hand}: each screen must"
+            " be a separate dark blob, whole and uncovered"
         )
     images = Images(grey, reference(device, background))
     slots = [register_slot(images, blob, device, roll_limit) for blob in blobs]
@@ -396,9 +412,10 @@ def _margins(near: np.ndarray) -> tuple[int, int, int, int]:
     return run(rows), run(rows[::-1]), run(cols), run(cols[::-1])
 
 
-def normalise(image: Image.Image) -> tuple[Image.Image, tuple[int, int, int]]:
+def normalise(image: Image.Image):
     """The image brought to 2:1, evenly on both sides: trimmed where the background's margins
-    allow, padded with the background otherwise. Returns it, RGB, with the background colour."""
+    allow, padded with the background otherwise. Returns it (RGB), the background colour, and
+    the box (x0, y0, x1, y1) the model's image covers in it, padding excluded."""
     rgb = _rgb(image)
     border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]).astype(int)
     background = tuple(int(v) for v in np.median(border, axis=0))
@@ -437,10 +454,12 @@ def normalise(image: Image.Image) -> tuple[Image.Image, tuple[int, int, int]]:
         rgb[h - pad[1] :] = background
         rgb[:, : pad[2]] = background
         rgb[:, w - pad[3] :] = background
+    h, w = rgb.shape[:2]
+    content = (pad[2], pad[0], w - pad[3], h - pad[1])
     out = Image.fromarray(np.ascontiguousarray(rgb))
     if out.width < MIN_WIDTH:
         raise GhgError(
             f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
             f" {MIN_WIDTH} px wide"
         )
-    return out, background
+    return out, background, content
