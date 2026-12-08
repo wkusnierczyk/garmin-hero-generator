@@ -73,6 +73,7 @@ ghg register <image> --id <id> --watches N --device <id> --prompt-file <file>
              [--made-from <layout>] [--layouts <dir>]
 ghg check [<layout>...]
 ghg devices
+ghg reference [--device ID] [--background ...] [-o blank.png]
 ```
 
 The reading commands (`list`, `show`, `generate`, `check`, `prompt --preset`) take
@@ -171,7 +172,8 @@ everything about screen content replaced by the blank-screen rule.
 
 `ghg prompt --preset <layout>` prints the prompt a stored layout was made with, unchanged, and
 `ghg prompt --presets` lists the layouts that have one. On standard error the command names what
-to attach: the device's blank reference render for a layout generated afresh, or, for a layout
+to attach: the device's blank reference render on the prompt's background, with the
+`ghg reference` command that writes it, for a layout generated afresh, or, for a layout
 made by editing another (its metadata's `made_from`), that other layout's image.
 
 ### `ghg register`
@@ -204,6 +206,16 @@ repository's layouts.
 ### `ghg devices`
 
 Lists the devices the tool knows, with their display size.
+
+### `ghg reference`
+
+```
+ghg reference [--device ID] [--background white|black|#rrggbb] [-o blank.png]
+```
+
+Writes the device's blank reference render flattened onto the background, the image to attach to
+a prompt. `--background` takes the same values as `ghg prompt`'s, white by default; `-o` defaults
+to `blank-<background>.png` in the current directory, and is overwritten only with `--force`.
 
 ## A layout on disk
 
@@ -326,8 +338,7 @@ src/garmin_hero_generator/data/devices/
   epix2pro47mm/
     device.json      name; display size and shape; in the reference render: the display's centre
                      and radius, the dark disc's radius, the bezel ring's inner and outer radius
-    blank-white.png  the reference render with a black screen, on white
-    blank-black.png  the same, on black
+    blank.png        the reference render with a black screen, its surroundings transparent
 ```
 
 One device to start with: the epix Pro (Gen 2) 47 mm, 416x416, round, which every face of the family
@@ -338,10 +349,11 @@ The figures in `device.json` are measured from the render, not assumed. In the 6
 faint violet edge line, the same in all five of Heartrate Time's frames, has its centre at
 (329.67, 445.85) and radius 208.3 (residual 0.36 px), against the display's 208.
 
-There is one `blank-white.png` and one `blank-black.png`: such a render with a disc of radius 211
-painted black (the display and its violet edge line) and its transparent surroundings flattened
-onto white, or onto black. The one matching the layout's background is what a person attaches to
-the prompt, and what `register` matches against. The owner agreed on 2026-12-08 that the render
+`blank.png` is such a render with a disc of radius 211 painted black (the display and its violet
+edge line), its surroundings left transparent. It is never used as it is: it is flattened onto the
+layout's background, whatever colour that is, and the flattened image is what a person attaches
+to the prompt (written by `ghg reference`) and what `register` matches against (flattened onto the
+`background` of the layout being registered). The owner agreed on 2026-12-08 that the render
 and the layouts drawn from it are committed to this public repository and shipped in the package.
 
 ## Package
