@@ -9,17 +9,20 @@ The design is in [`docs/design.md`](docs/design.md).
 
 ## Install
 
-Not on PyPI yet. From GitHub, with [Git LFS](https://git-lfs.com) set up first (`git lfs install`),
-since the layouts' images are stored in it; without it the install carries pointer files in their
-place and `ghg generate` says so:
+From [PyPI](https://pypi.org/project/garmin-hero-generator/), Python 3.10 or later:
 
 ```bash
-git lfs install
-pipx install git+https://github.com/wkusnierczyk/garmin-hero-generator
+uv tool install garmin-hero-generator    # or: pipx install garmin-hero-generator
 ```
 
-Once published: `uv tool install garmin-hero-generator` or `pipx install garmin-hero-generator`.
-The command is `ghg`, or `garmin-hero-generator` in full.
+The command is `ghg`, or `garmin-hero-generator` in full. The layouts come with the package, so a
+version's layouts are the ones it was released with; the
+[releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
+
+An unreleased version installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
+(`git lfs install`), since the layouts' images are stored in it; without it the install carries
+pointer files in their place and `ghg generate` says so:
+`pipx install git+https://github.com/wkusnierczyk/garmin-hero-generator`.
 
 ## Use
 
@@ -63,7 +66,7 @@ ghg check 4b-white --write-previews    # write the preview first, then check
 Adding a layout needs OpenCV, an optional extra that making heroes does not need:
 
 ```bash
-pipx install 'garmin-hero-generator[register] @ git+https://github.com/wkusnierczyk/garmin-hero-generator'
+uv tool install 'garmin-hero-generator[register]'    # or: pipx install 'garmin-hero-generator[register]'
 ```
 
 Give it the image the model returned, the prompt that made it, and what the metadata needs:
