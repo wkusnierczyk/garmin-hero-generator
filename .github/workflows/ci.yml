@@ -25,6 +25,8 @@ jobs:
           ruff format --check .
       - name: Test
         run: pytest
+      - name: Check the layouts
+        run: ghg check
       - name: Build
         run: python -m build
       - name: Install the wheel in a fresh environment

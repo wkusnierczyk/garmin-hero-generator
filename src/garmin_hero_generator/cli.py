@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import argparse
 import sys
-
-from . import __version__
 from pathlib import Path
 
+from . import __version__
+from .check import check_and_report
 from .devices import get_device, load_devices
 from .errors import GhgError
 from .fill import compose, load_face, parse_size
@@ -108,7 +108,33 @@ def add_generate(subparsers) -> None:
     parser.set_defaults(func=cmd_generate)
 
 
-COMMANDS: list = [add_devices, add_list, add_show, add_generate]
+def cmd_check(args: argparse.Namespace) -> int:
+    if args.ids:
+        layouts, broken = [get_layout(i, args.layouts) for i in args.ids], []
+    else:
+        layouts, broken = find_layouts(args.layouts)
+    failed = bool(broken)
+    for directory, message in broken:
+        print(f"{directory.name}: {message}")
+    for layout in layouts:
+        problems = check_and_report(layout, args.write_previews)
+        failed = failed or bool(problems)
+        for problem in problems or ["ok"]:
+            print(f"{layout.id}: {problem}")
+    return 1 if failed else 0
+
+
+def add_check(subparsers) -> None:
+    parser = subparsers.add_parser("check", help="check layouts and their previews")
+    parser.add_argument("ids", nargs="*", metavar="ID", help="the layouts to check (all if none)")
+    parser.add_argument(
+        "--write-previews", action="store_true", help="write each preview before checking it"
+    )
+    _layouts_option(parser)
+    parser.set_defaults(func=cmd_check)
+
+
+COMMANDS: list = [add_devices, add_list, add_show, add_generate, add_check]
 
 
 def build_parser() -> argparse.ArgumentParser:

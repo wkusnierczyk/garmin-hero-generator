@@ -39,7 +39,15 @@ render (646x887); only the display's disc is used. `--size` sets the output, 144
 (the size the store requires; `900x450` for a README banner), always 2:1. An existing output is
 overwritten only with `--force`.
 
-`--layouts DIR` points `list`, `show` and `generate` at a directory of layouts other than the installed ones.
+Check the layouts: the metadata, the image's size, every screen inside the image, the slots left to
+right and not overlapping, and the preview (the layout filled with test cards) up to date:
+
+```bash
+ghg check                              # every installed layout
+ghg check 4b-white --write-previews    # write the preview first, then check
+```
+
+`--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than the installed ones.
 
 ## Licence
 
