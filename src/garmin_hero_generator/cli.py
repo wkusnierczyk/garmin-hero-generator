@@ -583,14 +583,20 @@ def cmd_register(args: argparse.Namespace) -> int:
         full, background, content = reg.normalise(image)
     layout_image, scale = reg.stored(full)
     width, height = layout_image.size
-    # Registration runs at full size; --slot corners are read off the stored image.
-    hand = {k: [[x / scale, y / scale] for x, y in c] for k, c in hand.items()}
+    # Registration runs at full size; --slot corners are read off the stored image, and are
+    # stored exactly as given.
+    full_hand = {k: [[x / scale, y / scale] for x, y in c] for k, c in hand.items()}
+    given = {id(full_hand[k]): hand[k] for k in hand}
+    hand = full_hand
     slots = reg.register_image(
         full, device, args.watches, roll_limit, background, content, len(hand)
     )
     rows = _arrange(slots, hand, args.watches)
     by_hand = [slot is None or c is not slot.corners for c, slot in rows]
-    corners = [[[round(x * scale, 2), round(y * scale, 2)] for x, y in c] for c, _ in rows]
+    corners = [
+        given.get(id(c)) or [[round(x * scale, 2), round(y * scale, 2)] for x, y in c]
+        for c, _ in rows
+    ]
     sizes = [math.sqrt(_area(c)) for c in corners]
     notes = [_note(_centre_x(c), width, size, sizes) for c, size in zip(corners, sizes)]
     date = datetime.date.today().isoformat()

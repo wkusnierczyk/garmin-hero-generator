@@ -248,3 +248,16 @@ def test_register_hand_slot_in_stored_pixels(large, capsys):
     assert np.abs(np.array(layout.slots[1].corners) - expected[1]).max() < 0.5
     out = capsys.readouterr().out
     assert "slot 1: corners given by hand" in out
+
+
+@pytest.mark.parametrize("source", ["inputs", "large"])
+def test_register_stores_hand_corners_as_given(source, request):
+    """At either scale, to the last decimal given."""
+    image, prompt, layouts, *_ = request.getfixturevalue(source)
+    assert run(image, prompt, layouts) == 0
+    auto = load_layout(layouts / "2t-white").slots[0].corners
+    given = [[x + 0.123, y + 0.456] for x, y in auto]
+    text = ",".join(repr(v) for point in given for v in point)
+    assert run(image, prompt, layouts, "--force", "--slot", f"1={text}") == 0
+    stored = load_layout(layouts / "2t-white").slots[0].corners
+    assert [list(corner) for corner in stored] == given
