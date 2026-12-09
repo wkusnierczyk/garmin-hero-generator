@@ -25,6 +25,10 @@ class Unread(io.StringIO):
         raise AssertionError("standard input was read")
 
 
+def flat(text):
+    return " ".join(text.split())
+
+
 def run(capsys, *argv):
     code = main(["prompt", *argv])
     out, err = capsys.readouterr()
@@ -45,7 +49,7 @@ def test_default_prompt(capsys, monkeypatch):
     assert "the epix Pro (Gen 2) 47 mm" in out
     for text in ("up to ±15°", "up to ±30°", "up to ±35°", "at most 2x", "at most 25%"):
         assert text in out
-    assert "at least 3% of its" in out
+    assert "at least 3% of the picture area's height clear" in flat(out)
     assert "At least three of the four watches show" in out
     assert "that rule wins" in out
     assert "{" not in out and "}" not in out
@@ -269,3 +273,79 @@ def test_bad_preset(capsys, argv, message):
 def test_build_checks_its_options():
     with pytest.raises(Exception, match="--roll"):
         build("x", Options(watches=2, roll=math.inf), "device", "pure white")
+
+
+@pytest.mark.parametrize("pitch", ["5", "0.000001"])
+def test_a_slight_tilt_asks_for_no_depth(capsys, pitch):
+    code, out, _ = run(capsys, "--watches", "3", "--pitch", pitch, "--yaw", "0", "x")
+    assert code == 0
+    assert "three-dimensional" not in out and "case depth" not in out
+    assert "The watches stay nearly face-on" in flat(out)
+    assert "square to the camera" not in out
+
+
+def test_depth_names_only_the_axes_that_tilt(capsys):
+    code, out, _ = run(capsys, "--watches", "3", "--yaw", "0", "x")
+    assert code == 0
+    assert "Near the pitch limit you see" in flat(out)
+    assert "pitch and yaw" not in out
+
+
+@pytest.mark.parametrize(
+    "watches, sentence",
+    [
+        ("2", "At least one of the two watches shows visible case depth"),
+        ("4", "At least three of the four watches show visible case depth"),
+        ("13", "At least 12 of the 13 watches show visible case depth"),
+    ],
+)
+def test_depth_count(capsys, watches, sentence):
+    code, out, _ = run(capsys, "--watches", watches, "x")
+    assert code == 0
+    assert sentence in flat(out)
+
+
+def test_one_watch_is_singular(capsys):
+    code, out, _ = run(capsys, "--watches", "1", "x")
+    assert code == 0
+    text = flat(out)
+    assert "this is a real three-dimensional watch photographed at an angle" in text
+    assert "The watch shows real depth; it is not a flat front-on picture." in text
+    assert "This is what makes it a photograph." in text
+    assert "watches photographed" not in text and "them one photograph" not in text
+
+
+def test_one_watch_square(capsys):
+    code, out, _ = run(capsys, "--watches", "1", "--roll", "0", "--pitch", "0", "--yaw", "0", "x")
+    assert code == 0
+    assert "the watch faces the camera squarely" in flat(out)
+
+
+def test_no_margin(capsys):
+    code, out, _ = run(capsys, "--watches", "3", "--margin", "0", "x")
+    assert code == 0
+    text = flat(out)
+    assert "it may touch an edge" in text
+    assert "0%" not in text and "keep the margin" not in text
+
+
+def test_preset_whose_source_is_missing(capsys, make_layout, tmp_path):
+    _with_prompt(make_layout, "1a-black", made_from="ghost", background="#000000")
+    code, out, err = run(capsys, "--preset", "1a-black", "--layouts", str(tmp_path))
+    assert code == 1 and out == ""
+    assert "1a-black was made by editing 'ghost', which cannot be found" in err
+
+
+def test_layouts_needs_a_preset(capsys):
+    code, out, err = run(capsys, "--watches", "2", "--layouts", "somewhere", "x")
+    assert code == 1 and out == ""
+    assert "--layouts goes with --preset or --presets" in err
+
+
+def test_a_broken_template_is_an_error(capsys, monkeypatch, tmp_path):
+    template = tmp_path / "template.txt"
+    template.write_text("{input}\n{missing}\n")
+    monkeypatch.setattr("garmin_hero_generator.prompt.template_path", lambda: template)
+    code, out, err = run(capsys, "--watches", "2", "x")
+    assert code == 1 and out == ""
+    assert "is broken" in err and "missing" in err

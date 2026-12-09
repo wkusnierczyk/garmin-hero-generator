@@ -298,18 +298,28 @@ def cmd_preset(args: argparse.Namespace) -> int:
         text = layout.prompt_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise GhgError(f"{layout.id} has no prompt to print ({error})") from None
-    sys.stdout.write(text)
     if layout.made_from:
-        source = _layout_named(layout.made_from, args.layouts)
-        note(f"{layout.id} was made by editing {source.id}: attach its image, {source.image_path}")
+        try:
+            source = _layout_named(layout.made_from, args.layouts)
+        except GhgError as error:
+            raise GhgError(
+                f"{layout.id} was made by editing {layout.made_from!r}, which cannot be found"
+                f" ({error})"
+            ) from None
+        notes = [
+            f"{layout.id} was made by editing {source.id}: attach its image, {source.image_path}"
+        ]
     else:
         colour = layout.background.lower()
         name = {"#ffffff": "white", "#000000": "black"}.get(colour, colour.lstrip("#"))
         several = len(load_devices()) > 1
         command = _reference_command(name, layout.device if several else None)
-        note(f"attach blank-{name}.png, the blank render on its background: {command}")
+        notes = [f"attach blank-{name}.png, the blank render on its background: {command}"]
     if layout.roll_limit != DEFAULT_ROLL:
-        note(f"register the result with --roll {layout.roll_limit:g}")
+        notes.append(f"register the result with --roll {layout.roll_limit:g}")
+    sys.stdout.write(text)
+    for line in notes:
+        note(line)
     return 0
 
 
@@ -328,6 +338,8 @@ def cmd_prompt(args: argparse.Namespace) -> int:
         return cmd_presets(args) if args.presets else cmd_preset(args)
     if args.watches is None:
         raise GhgError("--watches N is required (or --preset LAYOUT, or --presets)")
+    if args.layouts is not None:
+        raise GhgError("--layouts goes with --preset or --presets")
     name, colour = parse_background(args.background or "white")
     device = _device_or_only(args.device)
     given = {o: getattr(args, o) for o in PROMPT_ONLY if getattr(args, o) is not None}

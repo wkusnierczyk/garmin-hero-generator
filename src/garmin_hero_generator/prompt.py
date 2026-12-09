@@ -31,6 +31,7 @@ WORDS = [
 CANVASES = {"2:1": (2, 1, 1440), "16:9": (16, 9, 1620), "3:2": (3, 2, 1920)}
 MAX_ROLL = 170.0  # as ghg register's --roll
 MAX_TILT = 89.0  # pitch and yaw: at 90 the screen is seen edge-on
+DEPTH_TILT = 10.0  # a pitch or yaw limit from which the prompt asks to see the case's side
 
 
 @dataclass(frozen=True)
@@ -67,8 +68,8 @@ def template_path() -> Path:
     return Path(__file__).parent / "data" / "template.txt"
 
 
-def _word(n: int) -> str:
-    return WORDS[n - 1] if n <= len(WORDS) else str(n)
+def _word(n: int, words: bool = True) -> str:
+    return WORDS[n - 1] if words and n <= len(WORDS) else str(n)
 
 
 def _wrap(text: str, first: str = "- ", rest: str = "  ") -> str:
@@ -83,14 +84,19 @@ def background_words(name: str, colour: tuple[int, int, int]) -> str:
     return f"#{name} (red {r}, green {g}, blue {b})"
 
 
-def canvas_text(canvas: str) -> str:
+def canvas_text(canvas: str, margin: float = 3) -> str:
     w, h, least = CANVASES[canvas]
     if canvas == "2:1":
+        trim = (
+            "; keep the margin below clear at its edges, so that it can be trimmed to an exact 2:1"
+            " without touching a watch"
+            if margin
+            else ""
+        )
         return _para(
             "A single image, exactly twice as wide as it is tall, at the largest resolution you"
             f" can produce and no smaller than {2 * least}x{least}. The picture area is the whole"
-            " image; keep a little clear background at its edges, so that it can be trimmed to an"
-            " exact 2:1 without touching a watch."
+            f" image{trim}."
         )
     share = round(100 * (w / 2) / h)
     return _para(
@@ -103,66 +109,89 @@ def canvas_text(canvas: str) -> str:
 
 
 def _rotation(o: Options) -> tuple[str, str]:
-    """The rotation rule and its check."""
+    """The rotation rule and its check, in the singular for one watch."""
+    one = o.watches == 1
     if o.roll == o.pitch == o.yaw == 0:
+        who = "the watch faces" if one else "every watch faces"
         return (
             _wrap(
-                "ROTATION — every watch faces the camera squarely: no roll, no pitch, no yaw,"
-                " 12 o'clock straight up. Each screen is a circle."
+                f"ROTATION — {who} the camera squarely: no roll, no pitch, no yaw, 12 o'clock"
+                " straight up. Each screen is a circle."
             ),
-            "- Every watch square to the camera, 12 o'clock straight up.",
+            ("The watch" if one else "Every watch") + " square to the camera, 12 o'clock up.",
         )
 
     def limit(axis: str, what: str, value: float) -> str:
         return f"  - {axis} ({what}): " + (f"up to ±{value:g}°" if value else "none")
 
-    depth = o.pitch > 0 or o.yaw > 0
+    tilts = [axis for axis, value in (("pitch", o.pitch), ("yaw", o.yaw)) if value >= DEPTH_TILT]
+    depth = bool(tilts)
+    if depth:
+        intro = (
+            "this is a real three-dimensional watch photographed at an angle, not a flat picture."
+            if one
+            else "these are real three-dimensional watches photographed from different angles,"
+            " not flat pictures."
+        )
+        turned = (
+            " The watch is turned within these limits:"
+            if one
+            else " Each watch is turned independently, within these limits:"
+        )
+    else:
+        intro = ""
+        turned = (
+            "the watch is turned within these limits:"
+            if one
+            else "each watch is turned independently, within these limits:"
+        )
     lines = [
-        _wrap(
-            "ROTATION — "
-            + (
-                "these are real three-dimensional watches photographed from different angles,"
-                " not flat pictures. "
-                if depth
-                else ""
-            )
-            + (
-                f"{'Each' if depth else 'each'} watch is turned independently, within these limits:"
-                if o.watches > 1
-                else f"{'The' if depth else 'the'} watch is turned within these limits:"
-            )
-        ),
+        _wrap(f"ROTATION — {intro}{turned}"),
         limit("roll", "spin in the picture plane, 12 o'clock leaving vertical", o.roll),
         limit("pitch", "top tipping away from or toward the viewer", o.pitch),
         limit("yaw", "left or right edge turning away", o.yaw),
     ]
     more = []
     if depth:
-        shown = (
-            "The watch shows"
-            if o.watches == 1
-            else f"At least {_word(o.watches - 1)} of the {_word(o.watches)} watches show"
-        )
+        near = " and ".join(tilts) + (" limits" if len(tilts) > 1 else " limit")
+        if one:
+            shown = "The watch shows"
+        else:
+            words = o.watches <= len(WORDS)
+            verb = "shows" if o.watches == 2 else "show"
+            shown = (
+                f"At least {_word(o.watches - 1, words)} of the {_word(o.watches, words)}"
+                f" watches {verb}"
+            )
         more.append(
-            "Near the pitch and yaw limits you see down a watch's side wall, and the case depth,"
-            f" lugs and crown come into view. {shown} visible case depth: the side wall of the"
-            " case, the lugs and the thickness of the strap."
+            f"Near the {near} you see down a watch's side wall, and the case depth, lugs and"
+            f" crown come into view. {shown} visible case depth: the side wall of the case, the"
+            " lugs and the thickness of the strap."
         )
-    if o.watches > 1:
+    elif o.pitch or o.yaw:
+        more.append(
+            ("The watch stays" if one else "The watches stay")
+            + " nearly face-on: a slight tilt, little or no case side in view."
+        )
+    if not one:
         more.append(
             "Give each watch a different attitude; do not turn them all alike"
             + (", and do not leave any of them square to the camera." if depth else ".")
         )
-    if depth:
+    if o.pitch or o.yaw:
         more.append(
             "Each screen is foreshortened with its watch, as a flat black disc seen at an"
             " angle: an ellipse, never bulging."
         )
     if more:
         lines.append(_wrap(" ".join(more), first="  ", rest="  "))
-    check = "- Rotations within the stated limits."
+    check = "Rotations within the stated limits."
     if depth:
-        check += " The watches show real depth; none is a flat front-on picture."
+        check += (
+            " The watch shows real depth; it is not a flat front-on picture."
+            if one
+            else " The watches show real depth, as stated; none is a flat front-on picture."
+        )
     return "\n".join(lines), check
 
 
@@ -183,10 +212,10 @@ def build(description: str, options: Options, device_name: str, background: str)
                     " slightly tuck behind one another."
                 )
             )
-            checks.append(f"- No watch hidden by more than {o.overlap:g}%.")
+            checks.append(f"No watch hidden by more than {o.overlap:g}%.")
         else:
             limits.append(_wrap("OVERLAP — no watch hides any part of another."))
-            checks.append("- No watch hides any part of another.")
+            checks.append("No watch hides any part of another.")
         order.append("overlap limit")
     rotation, rotation_check = _rotation(o)
     limits.append(rotation)
@@ -195,7 +224,7 @@ def build(description: str, options: Options, device_name: str, background: str)
     if o.watches > 1:
         if o.size_ratio == 1:
             limits.append(_wrap("SIZE — every watch is the same size, as if at the same distance."))
-            checks.append("- All watches the same size.")
+            checks.append("All watches the same size.")
         else:
             limits.append(
                 _wrap(
@@ -204,9 +233,22 @@ def build(description: str, options: Options, device_name: str, background: str)
                     " different products."
                 )
             )
-            checks.append(f"- Largest/smallest ratio within {o.size_ratio:g}x.")
+            checks.append(f"Largest/smallest ratio within {o.size_ratio:g}x.")
         order.append("size limits")
-    count = f"{_word(o.watches)} watch" + ("es" if o.watches > 1 else "")
+    one = o.watches == 1
+    count = f"{_word(o.watches)} watch" + ("" if one else "es")
+    if o.margin:
+        margin = (
+            "Every watch lies fully inside the picture area with at least"
+            f" {o.margin:g}% of the picture area's height clear of each edge."
+        )
+    else:
+        margin = "Every watch lies fully inside the picture area; it may touch an edge."
+    margin += " Straps may run off the edge; cases and screens may not."
+    if o.margin:
+        checks.append("Every watch inside the picture area with the stated margin.")
+    else:
+        checks.append("Every watch inside the picture area.")
     order = ["black screens", "the count", "no covered screen or bezel", "margins", *order]
     text = template_path().read_text(encoding="utf-8")
     fields = {
@@ -219,19 +261,23 @@ def build(description: str, options: Options, device_name: str, background: str)
             f"A flat {background} background, no gradient, no vignette, no visible surface."
             " No border, no frame, no caption."
         ),
-        "canvas": canvas_text(o.canvas),
+        "canvas": canvas_text(o.canvas, o.margin),
+        "margin": _wrap(margin, first="5. ", rest="   "),
+        "photograph": "it a photograph" if one else "them one photograph",
         "count": count,
         "number": _word(o.watches),
-        "margin": f"{o.margin:g}",
         "description": description,
         "limits": "\n".join(limits),
-        "checks": "\n".join(_wrap(c[2:]) for c in checks),
+        "checks": "\n".join(_wrap(c) for c in checks),
         "conflicts": _para(
             f"IF RULES CONFLICT, in this order: {' > '.join(order)} > the arrangement asked"
             " for. Never resolve a conflict by dropping or duplicating a watch."
         ),
     }
-    return text.format(**fields)
+    try:
+        return text.format(**fields)
+    except (KeyError, IndexError, ValueError) as error:
+        raise GhgError(f"the template {template_path()} is broken ({error!r})") from None
 
 
 def _para(text: str) -> str:
