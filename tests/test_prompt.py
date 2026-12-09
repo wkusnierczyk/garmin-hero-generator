@@ -202,7 +202,7 @@ def test_preset_prints_the_stored_prompt(capsys):
 def test_presets(capsys):
     code, out, _ = run(capsys, "--presets")
     assert code == 0
-    assert out.split()[:3] == ["4b-white", "4", "epix2pro47mm"]
+    assert any(line.split()[:3] == ["4b-white", "4", "epix2pro47mm"] for line in out.splitlines())
 
 
 def _with_prompt(make_layout, layout_id, made_from=None, background="#ffffff"):
@@ -376,3 +376,16 @@ def test_depth_from_twenty_degrees(capsys):
     code, out, _ = run(capsys, "--watches", "3", "--pitch", "20", "--yaw", "0", "x")
     assert code == 0
     assert "Near the pitch limit" in flat(out)
+
+
+@pytest.mark.parametrize(
+    "background, name",
+    [("#fefefe", "white"), ("#f3f4f5", "white"), ("#f2ffff", "f2ffff"), ("#0b0000", "black")],
+)
+def test_preset_names_a_near_white_or_black_background(
+    capsys, make_layout, tmp_path, background, name
+):
+    _with_prompt(make_layout, "1a-x", background=background)
+    code, _, err = run(capsys, "--preset", "1a-x", "--layouts", str(tmp_path))
+    assert code == 0
+    assert f"attach blank-{name}.png" in err

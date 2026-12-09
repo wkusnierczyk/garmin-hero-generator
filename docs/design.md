@@ -191,7 +191,8 @@ everything about screen content replaced by the blank-screen rule.
 `ghg prompt --presets` lists the layouts that have one. On standard error the command names what
 to attach: the device's blank reference render on the prompt's background, with the
 `ghg reference` command that writes it, for a layout generated afresh, or, for a layout
-made by editing another (its metadata's `made_from`), that other layout's image. `--presets` prints
+made by editing another (its metadata's `made_from`), that other layout's image. A layout's background
+within 12 levels of white or black, as a JPEG's "pure white" measures, is named white or black. `--presets` prints
 one line per layout that has a `prompt.txt`, in `ghg list`'s form; `--preset` and `--presets` take
 `--layouts DIR` (which a fresh prompt refuses), and a `made_from` layout is looked for there
 first, then among the installed ones; a preset whose `made_from` cannot be found is an error, with
@@ -675,8 +676,8 @@ Decided by the owner, 2026-12-08: layouts of **3, 4, 5 and 6 watches**, each in 
 variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24 layouts**.
 
 - **Ids:** `<watches><variant>-<background>`, as `3a-white`, `6c-black`.
-- **The variants** (a proposal, for the owner to correct): they differ in how far the watches are
-  turned, so that a face can pick a calm or a lively hero.
+- **The variants** (the owner's, 2026-12-09): they differ in how far the watches are turned, so
+  that a face can pick a calm or a lively hero.
   - `a`, calm: nearly face-on, roll up to 10, pitch and yaw up to 15;
   - `b`, the family's default: roll 15, pitch 30, yaw 35, scattered;
   - `c`, lively: roll 20, pitch 35, yaw 40, with more depth and more overlap (30%).

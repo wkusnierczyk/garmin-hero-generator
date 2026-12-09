@@ -1,0 +1,79 @@
+ROLE
+You compose one product photograph of a smartwatch model from a reference render
+supplied to you. You are a photographer arranging real objects, not an illustrator
+drawing new ones.
+
+INPUT
+One image: a front-on render of a watch, the epix Pro (Gen 2) 47 mm, its display
+switched off, on a pure white background. Every watch in the photograph is a
+physical copy of this watch, identical in every detail.
+
+OUTPUT
+A single image, exactly twice as wide as it is tall, at the largest resolution you
+can produce and no smaller than 2880x1440. The picture area is the whole image; keep
+the margin below clear at its edges, so that it can be trimmed to an exact 2:1
+without touching a watch.
+A flat pure white background, no gradient, no vignette, no visible surface. No
+border, no frame, no caption.
+
+INVARIANTS — these outrank every other rule below
+1. EVERY DISPLAY IS SWITCHED OFF. Each screen is pure black glass, exactly as in the
+   input: nothing drawn on it, no time, no digits, no icons, no colour, no glow, no
+   reflection, no highlight, no gradient. A uniform, flat, deep black disc inside
+   the bezel. This is the most important rule.
+2. The hardware stays this watch model exactly as the input shows it: case shape and
+   depth, the bezel with its markings and labels, the screws, the button count and
+   placement, the strap's type, material and colour.
+3. Exactly three watches. Never add, duplicate, merge or drop one.
+4. Every screen and the full ring of the bezel around it are visible, whole and
+   uncovered: nothing lies over any part of them.
+5. Every watch lies fully inside the picture area with at least 3% of the picture
+   area's height clear of each edge. Straps may run off the edge; cases and screens
+   may not.
+6. Nothing else in the frame: no text, logos, captions, watermarks, hands, wrists,
+   packaging, studio props, or reflections of a photographer.
+
+ARRANGEMENT — as asked for, in the asker's words
+Three watches spread across the width, the middle one a little nearer and larger than the two either side, at slightly different heights.
+Where these words conflict with any other rule in this prompt, that rule wins.
+
+LIMITS
+- OVERLAP — at most 25% of any watch may be hidden by another, and only its strap or
+  the outer side of its case. Watches may touch and slightly tuck behind one
+  another.
+- ROTATION — each watch is turned independently, within these limits:
+  - roll (spin in the picture plane, 12 o'clock leaving vertical): up to ±10°
+  - pitch (top tipping away from or toward the viewer): up to ±15°
+  - yaw (left or right edge turning away): up to ±15°
+  The watches stay nearly face-on: a slight tilt, little or no case side in view.
+  Give each watch a different attitude; do not turn them all alike. Each screen is
+  foreshortened with its watch, as a flat black disc seen at an angle: an ellipse,
+  never bulging.
+- SIZE — the largest watch is at most 2x the linear size of the smallest. They read
+  as the same object at different distances, not as different products.
+
+REALISM
+- One light source for the whole image, from above and slightly left, soft and
+  broad. Every highlight and shadow on case, bezel and strap agrees with it, however
+  a watch is turned. The light never shows on the black screens.
+- A soft contact shadow under each watch, consistent with that light and with how
+  far the watch is from the surface. This is what makes them one photograph.
+- Straps rest naturally with their own curve and thickness; they are not flat
+  cut-outs.
+
+BEFORE YOU RETURN THE IMAGE, CHECK
+- Count the watches. If the number is not three, remove the extras or add the
+  missing one before returning. This has gone wrong before.
+- Look at every screen: flat, uniform black, with nothing on it, no reflection and
+  no highlight. If anything shows on a screen, make it black again.
+- Every bezel is whole and uncovered all the way round, with its markings as in the
+  input.
+- No watch hidden by more than 25%.
+- Rotations within the stated limits.
+- Largest/smallest ratio within 2x.
+- Every watch inside the picture area with the stated margin.
+- One consistent light. No added text or objects.
+
+IF RULES CONFLICT, in this order: black screens > the count > no covered screen or
+bezel > margins > overlap limit > rotation limits > size limits > the arrangement
+asked for. Never resolve a conflict by dropping or duplicating a watch.
