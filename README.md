@@ -17,7 +17,8 @@ From [PyPI](https://pypi.org/project/garmin-hero-generator/), Python 3.10 or lat
 uv tool install garmin-hero-generator    # or: pipx install garmin-hero-generator
 ```
 
-The command is `ghg`, or `garmin-hero-generator` in full. The layouts come with the package, so a
+The command is `ghg`, or `garmin-hero-generator` in full; `ghg --version` prints its version, and
+`ghg --about` the version with the developer, the source and the licence. The layouts come with the package, so a
 version's layouts are the ones it was released with; the
 [releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
 

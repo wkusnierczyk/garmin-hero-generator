@@ -422,12 +422,32 @@ def add_register(subparsers) -> None:
 COMMANDS: list = [add_devices, add_list, add_show, add_generate, add_check, add_register]
 
 
+ABOUT = """\
+garmin-hero-generator: store hero images for Garmin watch faces
+├─ version:    {version}
+├─ developer:  mailto:waclaw.kusnierczyk@gmail.com
+├─ source:     https://github.com/wkusnierczyk/garmin-hero-generator
+└─ licence:    MIT https://opensource.org/licenses/MIT"""
+
+
+class AboutAction(argparse.Action):
+    """``--about``: the stanza the family's tools print, then exit, as ``--version`` does."""
+
+    def __init__(self, option_strings, dest, **kwargs):
+        super().__init__(option_strings, dest, nargs=0, **kwargs)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(ABOUT.format(version=__version__))
+        parser.exit()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ghg",
         description="Store hero images for Garmin watch faces, from blank-screen layouts.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("--about", action=AboutAction, help="show the about stanza and exit")
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     for add in COMMANDS:
         add(subparsers)
