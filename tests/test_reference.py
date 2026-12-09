@@ -136,3 +136,34 @@ def test_a_failed_write_keeps_the_existing_file(tmp_path, capsys):
     assert main(["reference", "-o", "old.xbm", "--force"]) == 1
     assert "cannot write old.xbm" in capsys.readouterr().err
     assert (tmp_path / "old.xbm").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("name, start", [("a.j2k", b"\xff\x4f"), ("b.jp2", b"\x00\x00\x00\x0c")])
+def test_the_file_name_picks_the_jpeg_2000_form(tmp_path, name, start):
+    assert main(["reference", "-o", name]) == 0
+    assert (tmp_path / name).read_bytes().startswith(start)
+
+
+def test_upper_case_extension(tmp_path):
+    assert main(["reference", "-o", "BLANK.PNG"]) == 0
+    with Image.open(tmp_path / "BLANK.PNG") as image:
+        assert image.format == "PNG"
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    [
+        (b"version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 1\n", "Git LFS"),
+        (None, "does not exist"),
+        (b"not a png", "not an image this tool can read"),
+    ],
+)
+def test_an_unreadable_render_is_an_error(tmp_path, monkeypatch, capsys, content, message):
+    path = tmp_path / "render" / "blank.png"
+    path.parent.mkdir()
+    if content is not None:
+        path.write_bytes(content)
+    device = dataclasses.replace(DEVICE, blank_path=path)
+    monkeypatch.setattr(cli, "load_devices", lambda: {device.id: device})
+    assert main(["reference"]) == 1
+    assert message in capsys.readouterr().err

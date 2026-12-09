@@ -140,6 +140,7 @@ def _save(image: Image.Image, out: Path) -> None:
     """Writes the image to ``out``, encoded first, so a format that cannot hold the image leaves
     an existing file as it was."""
     buffer = io.BytesIO()
+    buffer.name = str(out)  # Pillow reads the name: .j2k is a raw codestream, .jp2 a container
     try:
         image.save(buffer, format=Image.registered_extensions()[out.suffix.lower()])
         out.write_bytes(buffer.getvalue())

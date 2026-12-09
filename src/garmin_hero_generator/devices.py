@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 from .errors import GhgError
 
@@ -45,7 +44,9 @@ class Device:
     def blank_on(self, background: tuple[int, int, int]) -> np.ndarray:
         """The blank render flattened onto the background colour, as 8-bit RGB: the image a
         prompt is given (``ghg reference``) and the one ``ghg register`` matches against."""
-        with Image.open(self.blank_path) as image:
+        from .layouts import open_lfs_checked  # layouts imports this module
+
+        with open_lfs_checked(self.blank_path) as image:
             rgba = np.asarray(image.convert("RGBA")).astype(np.float32)
         alpha = rgba[..., 3:] / 255
         flat = rgba[..., :3] * alpha + np.asarray(background, np.float32) * (1 - alpha)
