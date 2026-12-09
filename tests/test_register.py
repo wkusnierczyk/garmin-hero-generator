@@ -22,6 +22,13 @@ def two_touching(rolls=(-22, 22), squash=(0.85, 0.9)):
     return synth_two_touching(DEVICE, rolls, squash)
 
 
+@pytest.mark.parametrize("background", [(255, 255, 255), (0, 0, 0), (26, 43, 60)])
+def test_reference_is_the_attached_image_in_grey(background):
+    assert np.array_equal(
+        reg.reference(DEVICE, background), reg.to_grey(DEVICE.blank_on(background))
+    )
+
+
 def test_find_screens_touching():
     image = synth_layout(DEVICE, two_touching())
     blobs = reg.find_screens(grey(image))

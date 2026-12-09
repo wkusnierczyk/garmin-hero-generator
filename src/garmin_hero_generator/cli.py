@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import io
 import math
 import re
 import sys
@@ -135,17 +136,24 @@ def _output(path: str, force: bool, example: str) -> Path:
     return out
 
 
+def _save(image: Image.Image, out: Path) -> None:
+    """Writes the image to ``out``, encoded first, so a format that cannot hold the image leaves
+    an existing file as it was."""
+    buffer = io.BytesIO()
+    try:
+        image.save(buffer, format=Image.registered_extensions()[out.suffix.lower()])
+        out.write_bytes(buffer.getvalue())
+    except (OSError, ValueError) as error:
+        raise GhgError(f"cannot write {out} ({error})") from None
+
+
 def cmd_generate(args: argparse.Namespace) -> int:
     out = _output(args.output, args.force, "hero.png")
     size = parse_size(args.size)
     layout = get_layout(args.layout, args.layouts)
     device = get_device(layout.device)
     faces = [load_face(Path(path), device) for path in args.faces]
-    hero = compose(layout, faces, size)
-    try:
-        hero.save(out)
-    except (OSError, ValueError) as error:
-        raise GhgError(f"cannot write {out} ({error})") from None
+    _save(compose(layout, faces, size), out)
     print(out)
     return 0
 
@@ -222,11 +230,9 @@ def _device_or_only(device_id: str | None):
 def cmd_reference(args: argparse.Namespace) -> int:
     name, colour = parse_background(args.background)
     device = _device_or_only(args.device)
-    out = _output(args.output or f"blank-{name}.png", args.force, "blank.png")
-    try:
-        Image.fromarray(device.blank_on(colour), "RGB").save(out)
-    except (OSError, ValueError) as error:
-        raise GhgError(f"cannot write {out} ({error})") from None
+    path = args.output if args.output is not None else f"blank-{name}.png"
+    out = _output(path, args.force, "blank.png")
+    _save(Image.fromarray(device.blank_on(colour), "RGB"), out)
     print(out)
     return 0
 

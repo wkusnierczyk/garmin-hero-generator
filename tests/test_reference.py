@@ -1,3 +1,5 @@
+import dataclasses
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -49,6 +51,30 @@ def test_is_the_render_flattened_on_the_background(tmp_path):
     assert diff.max() <= 1
 
 
+def _old_flattening(path, background):
+    """``register.reference``'s flattening before ``Device.blank_on``, in colour."""
+    with Image.open(path) as image:
+        rgba = np.asarray(image.convert("RGBA")).astype(np.float32)
+    alpha = rgba[..., 3:] / 255
+    flat = rgba[..., :3] * alpha + np.asarray(background, np.float32) * (1 - alpha)
+    return np.clip(flat + 0.5, 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "RGB", "P"])
+@pytest.mark.parametrize("background", [(128, 128, 128), (255, 255, 255), (26, 43, 60)])
+def test_blank_on_is_exactly_the_old_flattening(tmp_path, mode, background):
+    rng = np.random.default_rng(0)
+    pixels = rng.integers(0, 256, (24, 32, 4), dtype=np.uint8)
+    pixels[0, 0] = (0, 0, 0, 128)  # half-transparent black: 64 over grey, 63 without rounding
+    path = tmp_path / f"blank-{mode}.png"
+    Image.fromarray(pixels, "RGBA").convert(mode).save(path)
+    flat = dataclasses.replace(DEVICE, blank_path=path).blank_on(background)
+    assert flat.dtype == np.uint8
+    assert np.array_equal(flat, _old_flattening(path, background))
+    if mode == "RGBA" and background == (128, 128, 128):
+        assert tuple(flat[0, 0]) == (64, 64, 64)
+
+
 @pytest.mark.parametrize("text", ["red", "#12345", "#1234567", "1a2b3c", "#gg0000", ""])
 def test_bad_background(text, capsys):
     assert main(["reference", "--background", text]) == 1
@@ -82,6 +108,7 @@ def test_output(tmp_path):
         ("missing/blank.png", "does not exist"),
         (".", "is a directory"),
         ("blank.txt", "not an image type"),
+        ("", "is a directory"),
     ],
 )
 def test_bad_output(path, message, capsys):
@@ -102,3 +129,10 @@ def test_several_devices_need_one_named(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_devices", lambda: {"a": DEVICE, "b": DEVICE})
     assert main(["reference"]) == 1
     assert "give --device, one of: a, b" in capsys.readouterr().err
+
+
+def test_a_failed_write_keeps_the_existing_file(tmp_path, capsys):
+    (tmp_path / "old.xbm").write_bytes(b"old")
+    assert main(["reference", "-o", "old.xbm", "--force"]) == 1
+    assert "cannot write old.xbm" in capsys.readouterr().err
+    assert (tmp_path / "old.xbm").read_bytes() == b"old"

@@ -71,15 +71,6 @@ the installed ones.
 
 ## Register a layout
 
-Adding a layout needs OpenCV, an optional extra that making heroes does not need:
-
-```bash
-uv tool install 'garmin-hero-generator[register]'
-```
-
-or `pipx install --force 'garmin-hero-generator[register]'`: without `--force`, pipx leaves an
-existing install as it is, without OpenCV.
-
 A layout starts as a prompt to an image model with the device's blank render attached, flattened
 onto the background the layout is to have:
 
@@ -92,6 +83,15 @@ ghg reference --background '#1a2b3c' -o blank.png
 `--background` is `white` (the default), `black` or a colour as `#rrggbb`, and the file is named
 after it unless `-o` names another; an existing file is overwritten only with `--force`.
 `--device ID` picks the watch when the tool knows more than one.
+
+Registering the image the model returns needs OpenCV, an optional extra that making heroes does not need:
+
+```bash
+uv tool install 'garmin-hero-generator[register]'
+```
+
+or `pipx install --force 'garmin-hero-generator[register]'`: without `--force`, pipx leaves an
+existing install as it is, without OpenCV.
 
 Give it the image the model returned, the prompt that made it, and what the metadata needs:
 
