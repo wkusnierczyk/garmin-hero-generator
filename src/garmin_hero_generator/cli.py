@@ -256,6 +256,162 @@ def add_reference(subparsers) -> None:
     parser.set_defaults(func=cmd_reference)
 
 
+def _reference_command(name: str, device_id: str | None) -> str:
+    background = name if name in BACKGROUNDS else f"'#{name}'"
+    device = f" --device {device_id}" if device_id else ""
+    return f"ghg reference --background {background}{device}"
+
+
+def _description(args: argparse.Namespace) -> str:
+    """The argument; else standard input, when it is not a terminal; else a question."""
+    if args.description is not None:
+        return args.description
+    if not sys.stdin.isatty():
+        return sys.stdin.read()
+    sys.stderr.write("Describe the arrangement of the watches: ")
+    sys.stderr.flush()
+    return sys.stdin.readline()
+
+
+def _layout_named(layout_id: str, root: str | None):
+    """A layout in ``root`` if given and it is there, else among the installed ones."""
+    if root is not None and (Path(root) / layout_id / "layout.json").exists():
+        return get_layout(layout_id, root)
+    return get_layout(layout_id)
+
+
+def cmd_presets(args: argparse.Namespace) -> int:
+    layouts, broken = find_layouts(args.layouts)
+    for directory, message in broken:
+        warn(f"skipped {directory.name}: {message}")
+    for layout in layouts:
+        if layout.prompt_path.is_file():
+            print(
+                f"{layout.id:<10} {len(layout.slots):>2}  {layout.device:<13} {layout.description}"
+            )
+    return 0
+
+
+def cmd_preset(args: argparse.Namespace) -> int:
+    layout = get_layout(args.preset, args.layouts)
+    try:
+        text = layout.prompt_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise GhgError(f"{layout.id} has no prompt to print ({error})") from None
+    sys.stdout.write(text)
+    if layout.made_from:
+        source = _layout_named(layout.made_from, args.layouts)
+        note(f"{layout.id} was made by editing {source.id}: attach its image, {source.image_path}")
+    else:
+        colour = layout.background.lower()
+        name = {"#ffffff": "white", "#000000": "black"}.get(colour, colour.lstrip("#"))
+        several = len(load_devices()) > 1
+        command = _reference_command(name, layout.device if several else None)
+        note(f"attach blank-{name}.png, the blank render on its background: {command}")
+    if layout.roll_limit != DEFAULT_ROLL:
+        note(f"register the result with --roll {layout.roll_limit:g}")
+    return 0
+
+
+def cmd_prompt(args: argparse.Namespace) -> int:
+    from .prompt import Options, background_words, build
+
+    if args.presets or args.preset:
+        made = [o for o in PROMPT_ONLY if getattr(args, o) is not None]
+        if args.description is not None or made:
+            given = ["a description"] if args.description is not None else []
+            given += ["--" + o.replace("_", "-") for o in made]
+            which = "--presets" if args.presets else "--preset"
+            raise GhgError(f"{which} prints a stored prompt; drop {', '.join(given)}")
+        if args.presets and args.preset:
+            raise GhgError("give --preset LAYOUT or --presets, not both")
+        return cmd_presets(args) if args.presets else cmd_preset(args)
+    if args.watches is None:
+        raise GhgError("--watches N is required (or --preset LAYOUT, or --presets)")
+    name, colour = parse_background(args.background or "white")
+    device = _device_or_only(args.device)
+    given = {o: getattr(args, o) for o in PROMPT_ONLY if getattr(args, o) is not None}
+    given.pop("background", None)
+    given.pop("device", None)
+    options = Options(**given)
+    options.check()
+    description = _description(args)
+    text = build(description, options, device.name, background_words(name, colour))
+    sys.stdout.write(text)
+    attach = _reference_command(name, args.device)
+    note(f"attach blank-{name}.png, the blank render on its background: {attach}")
+    if options.canvas != "2:1":
+        note(
+            f"set the model's aspect ratio to {options.canvas} where it has the setting;"
+            " ghg register trims the image to 2:1"
+        )
+    if options.roll != DEFAULT_ROLL:
+        note(f"register the result with --roll {options.roll:g}")
+    return 0
+
+
+PROMPT_ONLY = [
+    "watches",
+    "roll",
+    "pitch",
+    "yaw",
+    "size_ratio",
+    "overlap",
+    "margin",
+    "background",
+    "canvas",
+    "device",
+]
+
+
+def add_prompt(subparsers) -> None:
+    parser = subparsers.add_parser(
+        "prompt",
+        help="write a prompt for an image model to draw a layout",
+        description="Turns a plain description of a layout into a full prompt for an image"
+        " model. The prompt goes to standard output, everything else to standard error.",
+    )
+    parser.add_argument(
+        "description",
+        nargs="?",
+        help="the arrangement, in words (default: standard input, or a question)",
+    )
+    parser.add_argument("--watches", type=int, metavar="N", help="the number of watches")
+    for name, default, what in (
+        ("roll", 15, "spin in the picture plane"),
+        ("pitch", 30, "top tipping toward or away"),
+        ("yaw", 35, "a side turning away"),
+    ):
+        parser.add_argument(
+            f"--{name}", type=float, metavar="DEG", help=f"limit of {what} (default {default})"
+        )
+    parser.add_argument(
+        "--size-ratio",
+        type=float,
+        metavar="R",
+        help="the largest watch against the smallest, linear (default 2)",
+    )
+    parser.add_argument(
+        "--overlap", type=float, metavar="PCT", help="the most of a watch another may hide (25)"
+    )
+    parser.add_argument(
+        "--margin", type=float, metavar="PCT", help="clear band inside each edge, of the height (3)"
+    )
+    parser.add_argument(
+        "--background", metavar="COLOUR", help="white, black or #rrggbb (default white); flat"
+    )
+    parser.add_argument(
+        "--canvas", metavar="RATIO", help="2:1 (default), or 16:9 or 3:2 for a model without 2:1"
+    )
+    parser.add_argument("--device", metavar="ID", help="the device (default: the only one)")
+    parser.add_argument(
+        "--preset", metavar="LAYOUT", help="print the prompt a layout was made with"
+    )
+    parser.add_argument("--presets", action="store_true", help="list the layouts with a prompt")
+    _layouts_option(parser)
+    parser.set_defaults(func=cmd_prompt)
+
+
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 SLOT_FORM = "--slot K=x1,y1,x2,y2,x3,y3,x4,y4"
 DEFAULT_ROLL = 15.0
@@ -496,6 +652,7 @@ COMMANDS: list = [
     add_check,
     add_register,
     add_reference,
+    add_prompt,
 ]
 
 
@@ -546,3 +703,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def warn(message: str) -> None:
     print(f"ghg: warning: {message}", file=sys.stderr)
+
+
+def note(message: str) -> None:
+    print(f"ghg: {message}", file=sys.stderr)

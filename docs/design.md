@@ -157,6 +157,15 @@ read a number or an angle out of the description. What must be exact is therefor
 The rotation, ratio and overlap defaults are the values Climber Time's and Heartrate Time's adopted
 heroes were made with.
 
+The rotation limits accept 0 to 170 for the roll (as `ghg register`'s `--roll`) and 0 to 89 for
+the pitch and yaw; the size ratio 1 to 10, the overlap 0 to 99, the margin 0 to 20. With every
+rotation at 0 the prompt asks for watches square to the camera; with pitch and yaw at 0, for no
+case depth. One watch has no overlap or size rule. A canvas other than 2:1 makes the prompt name a
+*picture area*, the central band of the canvas that is 2:1 (the middle 89% of a 16:9 canvas's
+height, 75% of a 3:2's), and keep every case and screen inside it; standard error then reminds the
+person to set the model's aspect ratio, which models honour where they ignore the words. A roll
+limit other than 15 is named on standard error too, as the `--roll` to give `ghg register`.
+
 **What the description governs:** the arrangement. It goes into the prompt's layout section as
 written, and the template says nothing there of its own: a row, an arc and a scatter are all
 legitimate, and the family prompt's "do not line them up" is not carried over.
@@ -165,7 +174,12 @@ legitimate, and the family prompt's "do not line them up" is not carried over.
 off, whole and uncovered; the count; the hardware as the reference shows it; every watch inside the
 canvas; a flat background, one light, a soft contact shadow; the image as large as the model
 offers; and the self-check block. Where a description contradicts one of these (a watch running
-off the canvas, say), the prompt tells the model the fixed rule wins.
+off the canvas, say), the prompt tells the model the fixed rule wins: the arrangement comes last in
+the prompt's order of precedence, after the option limits too.
+
+The template is `src/garmin_hero_generator/data/template.txt`. The sentences that depend on the
+options (the canvas, the limits, their checks, the order of precedence) are built in
+`prompt.py` and wrapped there, so the template holds the fixed text and the slots for them.
 
 The template descends from the family's hero prompt (`playbook/reference/hero-prompt.md`), with
 everything about screen content replaced by the blank-screen rule.
@@ -174,7 +188,9 @@ everything about screen content replaced by the blank-screen rule.
 `ghg prompt --presets` lists the layouts that have one. On standard error the command names what
 to attach: the device's blank reference render on the prompt's background, with the
 `ghg reference` command that writes it, for a layout generated afresh, or, for a layout
-made by editing another (its metadata's `made_from`), that other layout's image.
+made by editing another (its metadata's `made_from`), that other layout's image. `--presets` prints
+one line per layout that has a `prompt.txt`, in `ghg list`'s form; `--preset` and `--presets` take
+`--layouts DIR`, and a `made_from` layout is looked for there first, then among the installed ones.
 
 ### `ghg register`
 
