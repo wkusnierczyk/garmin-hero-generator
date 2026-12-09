@@ -207,7 +207,11 @@ Adds a layout from an image the model returned. It writes into `--layouts <dir>`
    image narrower than 2:1 (a 16:9 one, say) has its height trimmed where the margins allow, and
    otherwise its sides padded. An image wider than 2:1 has its width trimmed where the margins
    allow, and otherwise its top and bottom padded. The result must be at least 2000 px wide (the
-   hand fix worked at that size) and have a plain background;
+   hand fix worked at that size) and have a plain background. It is then scaled down to 2000x1000
+   (Lanczos), the size every layout is stored at, and registered at that size (owner, 2026-12-09:
+   the model's 2720 to 3060 px images made about 2.5 MB of `layout.png` each, and the wheel, which
+   ships every layout, would have neared PyPI's 100 MB limit at 24). The box the model's image
+   covers is scaled with it, rounded inward, since the edge pixels blend image and padding;
 2. finds the watches and, for each, the perspective mapping from the device's display to the
    screen in the image (see [Registration](#registration));
 3. writes `<dir>/<id>/` with the image, the metadata, the prompt and a preview filled with the
