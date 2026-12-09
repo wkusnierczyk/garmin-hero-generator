@@ -78,11 +78,7 @@ def to_grey(rgb: np.ndarray) -> np.ndarray:
 
 def reference(device, background) -> np.ndarray:
     """The device's blank render flattened onto the background, grey."""
-    with Image.open(device.blank_path) as image:
-        rgba = np.asarray(image.convert("RGBA")).astype(np.float32)
-    alpha = rgba[..., 3:] / 255
-    flat = rgba[..., :3] * alpha + np.asarray(background, np.float32) * (1 - alpha)
-    return to_grey(np.clip(flat + 0.5, 0, 255).astype(np.uint8))
+    return to_grey(device.blank_on(background))
 
 
 def _blur(image: np.ndarray, sigma: float) -> np.ndarray:

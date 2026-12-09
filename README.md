@@ -71,7 +71,20 @@ the installed ones.
 
 ## Register a layout
 
-Adding a layout needs OpenCV, an optional extra that making heroes does not need:
+A layout starts as a prompt to an image model with the device's blank render attached, flattened
+onto the background the layout is to have:
+
+```bash
+ghg reference                       # blank-white.png: the epix Pro on white
+ghg reference --background black    # blank-black.png
+ghg reference --background '#1a2b3c' -o blank.png
+```
+
+`--background` is `white` (the default), `black` or a colour as `#rrggbb`, and the file is named
+after it unless `-o` names another; an existing file is overwritten only with `--force`.
+`--device ID` picks the watch when the tool knows more than one.
+
+Registering the image the model returns needs OpenCV, an optional extra that making heroes does not need:
 
 ```bash
 uv tool install 'garmin-hero-generator[register]'

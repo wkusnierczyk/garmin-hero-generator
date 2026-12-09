@@ -73,7 +73,7 @@ ghg register <image> --id <id> --watches N --device <id> --prompt-file <file>
              [--roll LIMIT] [--made-from <layout>] [--layouts <dir>]
 ghg check [<layout>...]
 ghg devices
-ghg reference [--device ID] [--background ...] [-o blank.png]
+ghg reference [--device ID] [--background ...] [-o blank.png] [--force]
 ```
 
 The reading commands (`list`, `show`, `generate`, `check`, `prompt --preset`) take
@@ -210,12 +210,16 @@ Lists the devices the tool knows, with their display size.
 ### `ghg reference`
 
 ```
-ghg reference [--device ID] [--background white|black|#rrggbb] [-o blank.png]
+ghg reference [--device ID] [--background white|black|#rrggbb] [-o blank.png] [--force]
 ```
 
 Writes the device's blank reference render flattened onto the background, the image to attach to
-a prompt. `--background` takes the same values as `ghg prompt`'s, white by default; `-o` defaults
-to `blank-<background>.png` in the current directory, and is overwritten only with `--force`.
+a prompt. It is the same flattening `ghg register` matches against, so the model is shown what
+registration looks for. `--background` takes the same values as `ghg prompt`'s, white by default;
+`-o` defaults to `blank-<background>.png` in the current directory (`blank-1a2b3c.png` for
+`#1A2B3C`: the digits in lower case, without the `#`), and an existing file is overwritten only
+with `--force`. `--device` defaults to the only device the tool knows; with several, it must be
+given.
 
 ## A layout on disk
 
