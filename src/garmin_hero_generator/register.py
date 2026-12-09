@@ -471,7 +471,7 @@ def register_image(
     return sorted(slots, key=lambda slot: float(slot.final.apply([centre])[0, 0]))
 
 
-MIN_WIDTH = 2000  # px, after 2:1
+WIDTH = 2000  # px: the narrowest a model's image may be at 2:1, and every layout's stored width
 PLAIN_TOLERANCE = 12  # grey levels, on every channel
 PLAIN_SHARE = 0.75  # of the border's pixels: a watch may touch an edge
 
@@ -541,9 +541,19 @@ def normalise(image: Image.Image):
     h, w = rgb.shape[:2]
     content = (pad[2], pad[0], w - pad[3], h - pad[1])
     out = Image.fromarray(np.ascontiguousarray(rgb))
-    if out.width < MIN_WIDTH:
+    if out.width < WIDTH:
         raise GhgError(
             f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
-            f" {MIN_WIDTH} px wide"
+            f" {WIDTH} px wide"
         )
     return out, background, content
+
+
+def stored(image: Image.Image) -> tuple[Image.Image, float]:
+    """The 2:1 image ``normalise`` returns, scaled down (Lanczos) to the size every layout is
+    stored at, ``WIDTH`` x ``WIDTH / 2``, and the scale. Registration runs on the full-size image,
+    whose edges are the model's own; its corners are then scaled by the same factor, since a
+    point at x in the full image is at x times the scale in the stored one."""
+    if image.width == WIDTH:
+        return image, 1.0
+    return image.resize((WIDTH, WIDTH // 2), Image.Resampling.LANCZOS), WIDTH / image.width

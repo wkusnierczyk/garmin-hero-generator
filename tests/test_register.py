@@ -315,3 +315,17 @@ def test_blob_count_mismatch():
     image = synth_layout(DEVICE, two_touching())
     with pytest.raises(GhgError, match=r"found 2 screens .* says 3"):
         reg.register_image(image, DEVICE, 3, 15, (255, 255, 255))
+
+
+def test_stored_is_2000x1000():
+    image = content((4000, 2000), (1000, 500, 3000, 1500))
+    out, scale = reg.stored(image)
+    assert out.size == (2000, 1000) and scale == 0.5
+    ys, xs = np.nonzero((np.asarray(out) < 128).all(axis=2))
+    assert (xs.min(), xs.max(), ys.min(), ys.max()) == (500, 1499, 250, 749)
+
+
+def test_stored_keeps_a_2000_image():
+    image = content((2000, 1000), (800, 300, 1200, 700))
+    out, scale = reg.stored(image)
+    assert out is image and scale == 1.0
