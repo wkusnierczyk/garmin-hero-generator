@@ -55,7 +55,9 @@ def test_list_output(capsys):
     assert main(["list"]) == 0
     out = capsys.readouterr().out
     assert "4b-white    4  epix2pro47mm  four scattered, two near and two further back" in out
-    assert main(["list", "--watches", "3"]) == 0
+    assert main(["list", "--watches", "4"]) == 0
+    assert all(line.split()[1] == "4" for line in capsys.readouterr().out.splitlines())
+    assert main(["list", "--watches", "99"]) == 0
     assert capsys.readouterr().out == ""
     assert main(["list", "--device", "other"]) == 0
     assert capsys.readouterr().out == ""

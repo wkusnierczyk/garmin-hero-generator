@@ -1,0 +1,15 @@
+{
+  "id": "3a-white",
+  "description": "three across, the middle one nearer, nearly face-on",
+  "device": "epix2pro47mm",
+  "size": [2000, 1000],
+  "background": "#fdfefd",
+  "source": {"model": "Gemini 4 (neon), Nano Banana 3", "date": "2026-12-09"},
+  "made_from": null,
+  "roll_limit": 10,
+  "slots": [
+    {"corners": [[279.69, 361.92], [579.44, 315.02], [624.24, 615.07], [324.48, 661.97]], "note": "left"},
+    {"corners": [[827.9, 328.89], [1171.56, 327.78], [1172.54, 671.46], [828.89, 672.58]], "note": "centre, the largest"},
+    {"corners": [[1419.92, 340.16], [1720.24, 381.56], [1679.33, 681.73], [1379.01, 640.34]], "note": "right"}
+  ]
+}

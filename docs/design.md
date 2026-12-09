@@ -86,9 +86,9 @@ Prints the layouts, one per line: id, number of watches, device, a one-line desc
 
 ```
 $ ghg list
-3a-white   3  epix2pro47mm  three nearly face-on, the middle one largest
-3a-black   3  epix2pro47mm  three nearly face-on, the middle one largest
-4b-white   4  epix2pro47mm  four scattered, two near and two further back
+3a-black    3  epix2pro47mm  three across, the middle one nearer, nearly face-on
+3a-white    3  epix2pro47mm  three across, the middle one nearer, nearly face-on
+4b-white    4  epix2pro47mm  four scattered, two near and two further back
 ...
 ```
 
@@ -191,7 +191,8 @@ everything about screen content replaced by the blank-screen rule.
 `ghg prompt --presets` lists the layouts that have one. On standard error the command names what
 to attach: the device's blank reference render on the prompt's background, with the
 `ghg reference` command that writes it, for a layout generated afresh, or, for a layout
-made by editing another (its metadata's `made_from`), that other layout's image. `--presets` prints
+made by editing another (its metadata's `made_from`), that other layout's image. A layout's background
+within 12 levels of white or black, as a JPEG's "pure white" measures, is named white or black. `--presets` prints
 one line per layout that has a `prompt.txt`, in `ghg list`'s form; `--preset` and `--presets` take
 `--layouts DIR` (which a fresh prompt refuses), and a `made_from` layout is looked for there
 first, then among the installed ones; a preset whose `made_from` cannot be found is an error, with
@@ -398,8 +399,7 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
      opposite direction is the half turn). As R(φ) · (0, −1) = (sin φ, −cos φ), that is
      ρ − θ_t = atan2(v_x, −v_y).
    - **Background.** The ring lies inside the dark area, so the background should not reach it. That
-     holds on white (`4b-white`); on black it is untested, like the rest of the method
-     ([below](#registration)).
+     holds on white (`4b-white`) and on black (the first collection's `3a`, `3b` and `3c`).
 
 4. **The roll, again, from the bezel's marks** (#16). Step 2's roll can settle beside the true one:
    on `4b-white` slots 1 and 4 came out about 10 degrees counterclockwise of the drawn 12 o'clock,
@@ -480,9 +480,13 @@ review). Nothing in a blank layout shows where they should be, and the face's ed
 drawn ring. The preview judges each `c` layout by eye. If one looks wrong, the fallback is a
 screen marked for registration ([Approaches](#approaches-considered), 4) for that layout.
 
-**Measured on a white layout only.** On black, each screen is still closed off by its bezel and
-the background blobs touch the edge, but nothing has been tried: the first black layout is
-registered and looked at before the rest of the collection is made.
+**On black as on white.** On black, each screen is still closed off by its bezel and the background
+blobs touch the edge. The first collection's 3-watch layouts (#27, 2026-12-09) were registered on
+both: on all 18 slots the display was found, its ring even in the bezel. The roll needed a hand
+correction on two of the nine white slots (`3c-white` 1 and 2) and two of the nine black ones
+(`3a-black` 3, `3b-black` 1), where the search settled at its window's edge (#30). A black twin
+must also be framed as its white one: `3a-white`'s shadows left no margin to trim, so it was
+padded to 2:1, and its black twin, which would have been trimmed, was padded the same way first.
 
 **The check that matters** is the preview: a test card (a grid, a ring at the display's edge, the
 slot's number, an arrow to 12 o'clock) filled into every slot. A slot that is off shows as a ring
@@ -675,8 +679,8 @@ Decided by the owner, 2026-12-08: layouts of **3, 4, 5 and 6 watches**, each in 
 variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24 layouts**.
 
 - **Ids:** `<watches><variant>-<background>`, as `3a-white`, `6c-black`.
-- **The variants** (a proposal, for the owner to correct): they differ in how far the watches are
-  turned, so that a face can pick a calm or a lively hero.
+- **The variants** (the owner's, 2026-12-09): they differ in how far the watches are turned, so
+  that a face can pick a calm or a lively hero.
   - `a`, calm: nearly face-on, roll up to 10, pitch and yaw up to 15;
   - `b`, the family's default: roll 15, pitch 30, yaw 35, scattered;
   - `c`, lively: roll 20, pitch 35, yaw 40, with more depth and more overlap (30%).

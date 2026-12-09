@@ -292,6 +292,20 @@ def cmd_presets(args: argparse.Namespace) -> int:
     return 0
 
 
+NEAR = 12  # levels on a channel: a model's "pure white" JPEG measures #fefefe or so
+
+
+def _background_name(colour: str) -> str:
+    """The ``--background`` a layout's measured background stands for: white and black for
+    colours within ``NEAR`` of them, else the colour's digits."""
+    digits = colour.lstrip("#").lower()
+    rgb = [int(digits[i : i + 2], 16) for i in (0, 2, 4)]
+    for name, value in (("white", 255), ("black", 0)):
+        if all(abs(v - value) <= NEAR for v in rgb):
+            return name
+    return digits
+
+
 def cmd_preset(args: argparse.Namespace) -> int:
     layout = get_layout(args.preset, args.layouts)
     try:
@@ -310,8 +324,7 @@ def cmd_preset(args: argparse.Namespace) -> int:
             f"{layout.id} was made by editing {source.id}: attach its image, {source.image_path}"
         ]
     else:
-        colour = layout.background.lower()
-        name = {"#ffffff": "white", "#000000": "black"}.get(colour, colour.lstrip("#"))
+        name = _background_name(layout.background)
         several = len(load_devices()) > 1
         command = _reference_command(name, layout.device if several else None)
         notes = [f"attach blank-{name}.png, the blank render on its background: {command}"]
