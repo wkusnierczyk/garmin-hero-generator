@@ -99,6 +99,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/fresh"
           "$RUNNER_TEMP/fresh/bin/pip" install dist/*.whl
           "$RUNNER_TEMP/fresh/bin/ghg" --version
+          # --about reads the installed wheel's metadata: it must name the tag's version.
+          "$RUNNER_TEMP/fresh/bin/ghg" --about | grep -Fx "├─ version:    ${GITHUB_REF_NAME#v}"
           "$RUNNER_TEMP/fresh/bin/ghg" check
           "$RUNNER_TEMP/fresh/bin/ghg" list --preview --no-open --out "$RUNNER_TEMP/gallery"
 
