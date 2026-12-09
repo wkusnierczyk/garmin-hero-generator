@@ -69,10 +69,41 @@ ghg check          # every installed layout
 `--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than
 the installed ones.
 
-## Register a layout
+## Add a layout
 
-A layout starts as a prompt to an image model with the device's blank render attached, flattened
-onto the background the layout is to have:
+A layout starts as a prompt to an image model. `ghg prompt` writes it from a description of the
+arrangement, in plain words; what must be exact comes from options:
+
+```bash
+ghg prompt --watches 4 "two large in front, two smaller tucked behind on the right" > prompt.txt
+ghg prompt --watches 3 < description.txt > prompt.txt   # a description over several lines
+ghg prompt --watches 3 > prompt.txt                     # asks for the description
+```
+
+The prompt goes to standard output and nothing else does; on standard error it says what to attach
+and how to write it. The description goes into the prompt as written, and the tool reads no number
+or angle out of it: it can ask for a row, an arc or a scatter, and wherever it contradicts the
+prompt's fixed rules (black screens, the count, every bezel whole, every watch inside the canvas)
+those rules win.
+
+| Option | Default | What it sets |
+|:--|:--|:--|
+| `--watches N` | required | the number of watches |
+| `--roll`, `--pitch`, `--yaw` | 15, 30, 35 | each rotation's limit in degrees; 0 for none |
+| `--size-ratio` | 2 | the largest watch against the smallest, linear; 1 for all the same |
+| `--overlap` | 25 | the most of a watch another may hide, in percent; 0 for none |
+| `--margin` | 3 | the clear band inside each edge, in percent of the height |
+| `--background` | `white` | `white`, `black` or `#rrggbb`; always flat |
+| `--canvas` | `2:1` | `16:9` or `3:2` for a model with no 2:1: the watches then stay in its central 2:1 band |
+| `--device ID` | the only one | the watch the reference render shows |
+
+`ghg prompt --presets` lists the layouts that come with their prompt, and `ghg prompt --preset
+4b-white` prints the one a layout was made with, unchanged, to make another like it; for a layout
+made by editing another (a black twin of a white one), it names that layout's image as the one to
+attach.
+
+The image to attach is the device's blank render, flattened onto the background the layout is to
+have:
 
 ```bash
 ghg reference                       # blank-white.png: the epix Pro on white
@@ -93,7 +124,8 @@ uv tool install 'garmin-hero-generator[register]'
 or `pipx install --force 'garmin-hero-generator[register]'`: without `--force`, pipx leaves an
 existing install as it is, without OpenCV.
 
-Give it the image the model returned, the prompt that made it, and what the metadata needs:
+`ghg register` takes the image the model returned, the prompt that made it, and what the
+metadata needs:
 
 ```bash
 ghg register gemini-output.png --id 3a-white --watches 3 --device epix2pro47mm \
