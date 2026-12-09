@@ -118,18 +118,25 @@ def add_show(subparsers) -> None:
     parser.set_defaults(func=cmd_show)
 
 
-def cmd_generate(args: argparse.Namespace) -> int:
-    out = Path(args.output)
+def _output(path: str, force: bool, example: str) -> Path:
+    """An image file to write: its directory exists, its type is one Pillow writes, and it is
+    not there already unless ``force``."""
+    out = Path(path)
     if not out.parent.is_dir():
         raise GhgError(f"the output's directory {out.parent} does not exist")
     if out.is_dir():
-        raise GhgError(f"{out} is a directory; give a file name, such as {out / 'hero.png'}")
+        raise GhgError(f"{out} is a directory; give a file name, such as {out / example}")
     Image.init()
     if Image.registered_extensions().get(out.suffix.lower()) not in Image.SAVE:
         kind = out.suffix or "no extension"
         raise GhgError(f"{out}: {kind} is not an image type this tool can write; use .png")
-    if out.exists() and not args.force:
+    if out.exists() and not force:
         raise GhgError(f"{out} exists; pass --force to overwrite it")
+    return out
+
+
+def cmd_generate(args: argparse.Namespace) -> int:
+    out = _output(args.output, args.force, "hero.png")
     size = parse_size(args.size)
     layout = get_layout(args.layout, args.layouts)
     device = get_device(layout.device)
@@ -185,6 +192,61 @@ def add_check(subparsers) -> None:
     )
     _layouts_option(parser)
     parser.set_defaults(func=cmd_check)
+
+
+BACKGROUNDS = {"white": (255, 255, 255), "black": (0, 0, 0)}
+HEX_COLOUR = re.compile(r"#([0-9a-fA-F]{6})\Z")
+
+
+def parse_background(text: str) -> tuple[str, tuple[int, int, int]]:
+    """``--background``: white, black or ``#rrggbb``, as a name for a file and the colour."""
+    if text in BACKGROUNDS:
+        return text, BACKGROUNDS[text]
+    match = HEX_COLOUR.match(text)
+    if not match:
+        raise GhgError(f"--background {text!r}: give white, black or a colour as #rrggbb")
+    digits = match.group(1).lower()
+    return digits, tuple(int(digits[i : i + 2], 16) for i in (0, 2, 4))
+
+
+def _device_or_only(device_id: str | None):
+    """The device named, or the only one the tool knows when none is."""
+    if device_id is not None:
+        return get_device(device_id)
+    devices = load_devices()
+    if len(devices) != 1:
+        raise GhgError(f"give --device, one of: {', '.join(devices) or 'none'}")
+    return next(iter(devices.values()))
+
+
+def cmd_reference(args: argparse.Namespace) -> int:
+    name, colour = parse_background(args.background)
+    device = _device_or_only(args.device)
+    out = _output(args.output or f"blank-{name}.png", args.force, "blank.png")
+    try:
+        Image.fromarray(device.blank_on(colour), "RGB").save(out)
+    except (OSError, ValueError) as error:
+        raise GhgError(f"cannot write {out} ({error})") from None
+    print(out)
+    return 0
+
+
+def add_reference(subparsers) -> None:
+    parser = subparsers.add_parser(
+        "reference", help="write the device's blank render on a background, to attach to a prompt"
+    )
+    parser.add_argument("--device", metavar="ID", help="the device (default: the only one)")
+    parser.add_argument(
+        "--background",
+        default="white",
+        metavar="COLOUR",
+        help="white, black or #rrggbb (default white); flat",
+    )
+    parser.add_argument(
+        "-o", "--output", metavar="PATH", help="default blank-<background>.png, as blank-white.png"
+    )
+    parser.add_argument("--force", action="store_true", help="overwrite an existing output")
+    parser.set_defaults(func=cmd_reference)
 
 
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
@@ -419,7 +481,15 @@ def add_register(subparsers) -> None:
     parser.set_defaults(func=cmd_register)
 
 
-COMMANDS: list = [add_devices, add_list, add_show, add_generate, add_check, add_register]
+COMMANDS: list = [
+    add_devices,
+    add_list,
+    add_show,
+    add_generate,
+    add_check,
+    add_register,
+    add_reference,
+]
 
 
 ABOUT = """\

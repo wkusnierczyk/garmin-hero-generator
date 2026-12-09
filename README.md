@@ -80,6 +80,19 @@ uv tool install 'garmin-hero-generator[register]'
 or `pipx install --force 'garmin-hero-generator[register]'`: without `--force`, pipx leaves an
 existing install as it is, without OpenCV.
 
+A layout starts as a prompt to an image model with the device's blank render attached, flattened
+onto the background the layout is to have:
+
+```bash
+ghg reference                       # blank-white.png: the epix Pro on white
+ghg reference --background black    # blank-black.png
+ghg reference --background '#1a2b3c' -o blank.png
+```
+
+`--background` is `white` (the default), `black` or a colour as `#rrggbb`, and the file is named
+after it unless `-o` names another; an existing file is overwritten only with `--force`.
+`--device ID` picks the watch when the tool knows more than one.
+
 Give it the image the model returned, the prompt that made it, and what the metadata needs:
 
 ```bash
