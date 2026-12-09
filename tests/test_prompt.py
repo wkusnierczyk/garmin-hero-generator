@@ -342,10 +342,23 @@ def test_layouts_needs_a_preset(capsys):
     assert "--layouts goes with --preset or --presets" in err
 
 
-def test_a_broken_template_is_an_error(capsys, monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("{input}\n{missing}\n", "missing"),
+        ("{input.text}\n", "text"),
+        ("{input[missing]}\n", "is broken"),
+        ("{0}\n", "is broken"),
+        ("{input\n", "is broken"),
+        ("{input!z}\n", "is broken"),
+        (None, "cannot read the template"),
+    ],
+)
+def test_a_broken_template_is_an_error(capsys, monkeypatch, tmp_path, text, message):
     template = tmp_path / "template.txt"
-    template.write_text("{input}\n{missing}\n")
+    if text is not None:
+        template.write_text(text)
     monkeypatch.setattr("garmin_hero_generator.prompt.template_path", lambda: template)
     code, out, err = run(capsys, "--watches", "2", "x")
     assert code == 1 and out == ""
-    assert "is broken" in err and "missing" in err
+    assert message in err

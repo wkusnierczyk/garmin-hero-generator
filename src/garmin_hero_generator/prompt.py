@@ -250,7 +250,10 @@ def build(description: str, options: Options, device_name: str, background: str)
     else:
         checks.append("Every watch inside the picture area.")
     order = ["black screens", "the count", "no covered screen or bezel", "margins", *order]
-    text = template_path().read_text(encoding="utf-8")
+    try:
+        text = template_path().read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise GhgError(f"cannot read the template {template_path()} ({error})") from None
     fields = {
         "input": _para(
             f"One image: a front-on render of a watch, the {device_name}, its display switched"
@@ -276,7 +279,7 @@ def build(description: str, options: Options, device_name: str, background: str)
     }
     try:
         return text.format(**fields)
-    except (KeyError, IndexError, ValueError) as error:
+    except (KeyError, IndexError, ValueError, AttributeError, TypeError) as error:
         raise GhgError(f"the template {template_path()} is broken ({error!r})") from None
 
 
