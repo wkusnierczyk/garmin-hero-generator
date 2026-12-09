@@ -160,7 +160,7 @@ heroes were made with.
 The rotation limits accept 0 to 170 for the roll (as `ghg register`'s `--roll`) and 0 to 89 for
 the pitch and yaw; the size ratio 1 to 10, the overlap 0 to 99, the margin 0 to 20. With every
 rotation at 0 the prompt asks for watches square to the camera. It asks to see the case's side
-wall, and for most watches to show case depth, only where the pitch or yaw limit is 10° or more,
+wall, and for most watches to show case depth, only where the pitch or yaw limit is 20° or more,
 naming those axes; below that the watches stay nearly face-on. A margin of 0 lets a watch touch
 the picture area's edge. One watch has no overlap or size rule, and the prompt speaks of it in
 the singular. A canvas other than 2:1 makes the prompt name a

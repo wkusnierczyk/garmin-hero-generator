@@ -31,7 +31,7 @@ WORDS = [
 CANVASES = {"2:1": (2, 1, 1440), "16:9": (16, 9, 1620), "3:2": (3, 2, 1920)}
 MAX_ROLL = 170.0  # as ghg register's --roll
 MAX_TILT = 89.0  # pitch and yaw: at 90 the screen is seen edge-on
-DEPTH_TILT = 10.0  # a pitch or yaw limit from which the prompt asks to see the case's side
+DEPTH_TILT = 20.0  # a pitch or yaw limit from which the prompt asks to see the case's side
 
 
 @dataclass(frozen=True)

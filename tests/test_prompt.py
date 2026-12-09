@@ -275,7 +275,7 @@ def test_build_checks_its_options():
         build("x", Options(watches=2, roll=math.inf), "device", "pure white")
 
 
-@pytest.mark.parametrize("pitch", ["5", "0.000001"])
+@pytest.mark.parametrize("pitch", ["5", "0.000001", "15"])
 def test_a_slight_tilt_asks_for_no_depth(capsys, pitch):
     code, out, _ = run(capsys, "--watches", "3", "--pitch", pitch, "--yaw", "0", "x")
     assert code == 0
@@ -362,3 +362,17 @@ def test_a_broken_template_is_an_error(capsys, monkeypatch, tmp_path, text, mess
     code, out, err = run(capsys, "--watches", "2", "x")
     assert code == 1 and out == ""
     assert message in err
+
+
+def test_the_calm_variant_is_nearly_face_on(capsys):
+    code, out, _ = run(
+        capsys, "--watches", "3", "--roll", "10", "--pitch", "15", "--yaw", "15", "x"
+    )
+    assert code == 0
+    assert "nearly face-on" in out and "case depth" not in out
+
+
+def test_depth_from_twenty_degrees(capsys):
+    code, out, _ = run(capsys, "--watches", "3", "--pitch", "20", "--yaw", "0", "x")
+    assert code == 0
+    assert "Near the pitch limit" in flat(out)
