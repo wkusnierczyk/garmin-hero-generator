@@ -133,10 +133,10 @@ ghg register gemini-output.png --id 3a-white --watches 3 --device epix2pro47mm \
     --model "Gemini (neon)"
 ```
 
-It brings the image to 2:1 (at least 2000 px wide, on a plain background) and scales it to
-2000x1000, the size every layout is stored at; it reads JPEG as well as PNG, at any size the model
-returns. Then it finds each screen, maps the device's display onto it, and writes `layouts/3a-white/` (`--layouts DIR` for another place)
-with the image, `layout.json`, the prompt, and `preview.png`, the layout filled with test cards.
+It brings the image to 2:1 (JPEG or PNG, at least 2000 px wide at 2:1, on a plain background),
+finds each screen, maps the device's display onto it, and writes `layouts/3a-white/` (`--layouts
+DIR` for another place) with the image, scaled to 2000x1000, `layout.json`, the prompt, and
+`preview.png`, the layout filled with test cards.
 The other commands read it with `--layouts layouts`: `ghg generate --layouts layouts --layout
 3a-white ...`, and `ghg check 3a-white --layouts layouts --write-previews` writes its preview again
 (after editing `layout.json` by hand, say) and checks it. `--write-previews` is for layouts being

@@ -8,7 +8,6 @@ image (y down): a positive roll turns 12 o'clock clockwise.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -472,7 +471,7 @@ def register_image(
     return sorted(slots, key=lambda slot: float(slot.final.apply([centre])[0, 0]))
 
 
-WIDTH = 2000  # px: every layout is stored at 2000x1000; a smaller image is refused
+WIDTH = 2000  # px: the narrowest a model's image may be at 2:1, and every layout's stored width
 PLAIN_TOLERANCE = 12  # grey levels, on every channel
 PLAIN_SHARE = 0.75  # of the border's pixels: a watch may touch an edge
 
@@ -498,30 +497,9 @@ def _margins(near: np.ndarray) -> tuple[int, int, int, int]:
 
 
 def normalise(image: Image.Image):
-    """The image brought to 2:1 (``two_to_one``), then scaled down to ``WIDTH`` x ``WIDTH / 2``,
-    the size every layout is stored at. Returns it (RGB), the background colour, and the box
-    (x0, y0, x1, y1) the model's image covers in it, padding excluded."""
-    out, background, content = two_to_one(image)
-    if out.width < WIDTH:
-        raise GhgError(
-            f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
-            f" {WIDTH} px wide"
-        )
-    if out.width > WIDTH:
-        scale = WIDTH / out.width
-        out = out.resize((WIDTH, WIDTH // 2), Image.Resampling.LANCZOS)
-        # The edge pixels blend the image with the padding: round the box inward, so that a
-        # screen the model's image cuts still touches the box's edge after scaling.
-        x0, y0, x1, y1 = (v * scale for v in content)
-        content = (math.ceil(x0), math.ceil(y0), math.floor(x1), math.floor(y1))
-    return out, background, content
-
-
-def two_to_one(image: Image.Image):
     """The image brought to 2:1, evenly on both sides: trimmed where the background's margins
-    allow, padded with the background otherwise, at its own scale. Returns it (RGB), the
-    background colour, and the box (x0, y0, x1, y1) the model's image covers in it, padding
-    excluded."""
+    allow, padded with the background otherwise. Returns it (RGB), the background colour, and
+    the box (x0, y0, x1, y1) the model's image covers in it, padding excluded."""
     rgb = _rgb(image)
     border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]).astype(int)
     background = tuple(int(v) for v in np.median(border, axis=0))
@@ -562,4 +540,20 @@ def two_to_one(image: Image.Image):
         rgb[:, w - pad[3] :] = background
     h, w = rgb.shape[:2]
     content = (pad[2], pad[0], w - pad[3], h - pad[1])
-    return Image.fromarray(np.ascontiguousarray(rgb)), background, content
+    out = Image.fromarray(np.ascontiguousarray(rgb))
+    if out.width < WIDTH:
+        raise GhgError(
+            f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
+            f" {WIDTH} px wide"
+        )
+    return out, background, content
+
+
+def stored(image: Image.Image) -> tuple[Image.Image, float]:
+    """The 2:1 image ``normalise`` returns, scaled down (Lanczos) to the size every layout is
+    stored at, ``WIDTH`` x ``WIDTH / 2``, and the scale. Registration runs on the full-size image,
+    whose edges are the model's own; its corners are then scaled by the same factor, since a
+    point at x in the full image is at x times the scale in the stored one."""
+    if image.width == WIDTH:
+        return image, 1.0
+    return image.resize((WIDTH, WIDTH // 2), Image.Resampling.LANCZOS), WIDTH / image.width

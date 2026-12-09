@@ -207,15 +207,16 @@ Adds a layout from an image the model returned. It writes into `--layouts <dir>`
    image narrower than 2:1 (a 16:9 one, say) has its height trimmed where the margins allow, and
    otherwise its sides padded. An image wider than 2:1 has its width trimmed where the margins
    allow, and otherwise its top and bottom padded. The result must be at least 2000 px wide (the
-   hand fix worked at that size) and have a plain background. It is then scaled down to 2000x1000
-   (Lanczos), the size every layout is stored at, and registered at that size (owner, 2026-12-09:
-   the model's 2720 to 3060 px images made about 2.5 MB of `layout.png` each, and the wheel, which
-   ships every layout, would have neared PyPI's 100 MB limit at 24). The box the model's image
-   covers is scaled with it, rounded inward, since the edge pixels blend image and padding;
+   hand fix worked at that size) and have a plain background;
 2. finds the watches and, for each, the perspective mapping from the device's display to the
    screen in the image (see [Registration](#registration));
 3. writes `<dir>/<id>/` with the image, the metadata, the prompt and a preview filled with the
-   test card;
+   test card. The image is stored at **2000x1000**, scaled down (Lanczos) after registration,
+   and the corners with it; registration itself runs on the full-size image, whose edges are the
+   model's own, so a screen the image cuts is told from a whole one exactly as before (owner,
+   2026-12-09: the model returns 2720 to 3060 px images, about 2.5 MB of `layout.png` each, and
+   the wheel, which ships every layout, would have neared PyPI's 100 MB limit at 24). `--slot`
+   corners are read off the stored image;
 4. prints what it found and asks the person to look at the preview.
 
 A slot the tool cannot register, or registers badly, can be given by hand:
@@ -257,7 +258,7 @@ src/garmin_hero_generator/data/
   devices/<device>/        see Devices
   layouts/
     4b-white/
-      layout.png           the model's image, brought to 2:1, at its full size   (Git LFS)
+      layout.png           the model's image, brought to 2:1, at 2000x1000       (Git LFS)
       layout.json          the metadata
       preview.png          the layout filled with the test card, 1440x720        (Git LFS)
       prompt.txt           the prompt that produced it; the one copy, and what --preset prints
@@ -268,7 +269,7 @@ src/garmin_hero_generator/data/
   "id": "4b-white",
   "description": "four scattered, two near and two further back",
   "device": "epix2pro47mm",
-  "size": [2880, 1440],
+  "size": [2000, 1000],
   "background": "#ffffff",
   "source": {"model": "…", "date": "2026-12-09"},
   "made_from": null,

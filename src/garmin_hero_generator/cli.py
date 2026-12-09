@@ -580,13 +580,17 @@ def cmd_register(args: argparse.Namespace) -> int:
     if not prompt.strip():
         raise GhgError(f"the prompt {args.prompt_file} is empty")
     with open_lfs_checked(Path(args.image)) as image:
-        layout_image, background, content = reg.normalise(image)
+        full, background, content = reg.normalise(image)
+    layout_image, scale = reg.stored(full)
     width, height = layout_image.size
+    # Registration runs at full size; --slot corners are read off the stored image.
+    hand = {k: [[x / scale, y / scale] for x, y in c] for k, c in hand.items()}
     slots = reg.register_image(
-        layout_image, device, args.watches, roll_limit, background, content, len(hand)
+        full, device, args.watches, roll_limit, background, content, len(hand)
     )
     rows = _arrange(slots, hand, args.watches)
-    corners = [row[0] for row in rows]
+    by_hand = [slot is None or c is not slot.corners for c, slot in rows]
+    corners = [[[round(x * scale, 2), round(y * scale, 2)] for x, y in c] for c, _ in rows]
     sizes = [math.sqrt(_area(c)) for c in corners]
     notes = [_note(_centre_x(c), width, size, sizes) for c, size in zip(corners, sizes)]
     date = datetime.date.today().isoformat()
@@ -615,10 +619,10 @@ def cmd_register(args: argparse.Namespace) -> int:
         raise GhgError(f"cannot write {target} ({error})") from None
     layout = load_layout(target)
     write_preview(layout)
-    for k, (c, slot) in enumerate(rows, 1):
-        print(_report(k, slot, slot is None or c is not slot.corners))
-    for k, (c, slot) in enumerate(rows, 1):
-        if slot is not None and c is slot.corners:
+    for k, ((_, slot), hand_given) in enumerate(zip(rows, by_hand), 1):
+        print(_report(k, slot, hand_given))
+    for k, ((_, slot), hand_given) in enumerate(zip(rows, by_hand), 1):
+        if not hand_given:
             for flag in slot.flags:
                 warn(f"slot {k}: {flag}")
     for problem in check_layout(layout):

@@ -224,7 +224,7 @@ def test_cut_screen_not_counted():
     image = synth_layout(DEVICE, [big, cut], size=(2400, 1350))
     assert len(reg.find_screens(grey(image))) == 1
     padded, background, box = reg.normalise(image)
-    assert padded.size == (2000, 1000) and box == (112, 0, 1888, 1000)  # 150, 2550 scaled, inward
+    assert padded.size == (2700, 1350) and box == (150, 0, 2550, 1350)
     with pytest.raises(GhgError, match="found 1 screens"):
         reg.register_image(padded, DEVICE, 2, 15, background, box)
 
@@ -254,65 +254,42 @@ def content(size, box, background=(255, 255, 255)):
     return image
 
 
-def test_two_to_one_trims_height():
-    out, background, box = reg.two_to_one(content((2400, 1350), (1000, 175, 1400, 1175)))
+def test_normalise_trims_height():
+    out, background, box = reg.normalise(content((2400, 1350), (1000, 175, 1400, 1175)))
     assert box == (0, 0, 2400, 1200)
     assert out.size == (2400, 1200) and background == (255, 255, 255)
     assert np.asarray(out)[100:1100, 1000:1400].max() == 0  # the content, intact
     assert (np.asarray(out) == 0).all(axis=2).sum() == 400 * 1000
 
 
-def test_two_to_one_pads_sides():
-    out, _, box = reg.two_to_one(content((2400, 1350), (1000, 0, 1400, 1350)))
+def test_normalise_pads_sides():
+    out, _, box = reg.normalise(content((2400, 1350), (1000, 0, 1400, 1350)))
     assert box == (150, 0, 2550, 1350)
     assert out.size == (2700, 1350)
     assert (np.asarray(out) == 0).all(axis=2).sum() == 400 * 1350
     assert np.asarray(out)[:, :150].min() == 255 and np.asarray(out)[:, -150:].min() == 255
 
 
-def test_two_to_one_trims_width():
-    out, *_ = reg.two_to_one(content((2600, 1100), (500, 100, 2100, 1000)))
+def test_normalise_trims_width():
+    out, *_ = reg.normalise(content((2600, 1100), (500, 100, 2100, 1000)))
     assert out.size == (2200, 1100)
     assert (np.asarray(out) == 0).all(axis=2).sum() == 1600 * 900
 
 
-def test_two_to_one_pads_height():
-    out, _, box = reg.two_to_one(content((2600, 1100), (0, 100, 2600, 1000)))
+def test_normalise_pads_height():
+    out, _, box = reg.normalise(content((2600, 1100), (0, 100, 2600, 1000)))
     assert box == (0, 100, 2600, 1200)
     assert out.size == (2600, 1300)
     assert (np.asarray(out) == 0).all(axis=2).sum() == 2600 * 900
 
 
-def test_two_to_one_odd_width():
-    out, *_ = reg.two_to_one(content((2401, 1350), (1000, 175, 1400, 1175)))
+def test_normalise_odd_width():
+    out, *_ = reg.normalise(content((2401, 1350), (1000, 175, 1400, 1175)))
     assert out.size[0] == 2 * out.size[1] and out.size[0] >= 2401
 
 
-@pytest.mark.parametrize(
-    "size, box, expected",
-    [
-        ((2400, 1350), (1000, 175, 1400, 1175), (0, 0, 2000, 1000)),  # trimmed, then scaled
-        ((2400, 1350), (1000, 0, 1400, 1350), (112, 0, 1888, 1000)),  # padded, scaled, inward
-        ((2000, 1000), (800, 300, 1200, 700), (0, 0, 2000, 1000)),  # already the size
-        ((4000, 2000), (1000, 500, 3000, 1500), (0, 0, 2000, 1000)),
-    ],
-)
-def test_normalise_stores_2000x1000(size, box, expected):
-    out, background, content_box = reg.normalise(content(size, box))
-    assert out.size == (2000, 1000) and out.mode == "RGB"
-    assert background == (255, 255, 255)
-    assert content_box == expected
-
-
-def test_normalise_scales_the_content():
-    out, *_ = reg.normalise(content((4000, 2000), (1000, 500, 3000, 1500)))
-    black = (np.asarray(out) < 128).all(axis=2)
-    ys, xs = np.nonzero(black)
-    assert (xs.min(), xs.max(), ys.min(), ys.max()) == (500, 1499, 250, 749)
-
-
 def test_normalise_too_small():
-    with pytest.raises(GhgError, match="at least 2000 px wide"):
+    with pytest.raises(GhgError, match="2000"):
         reg.normalise(content((1800, 900), (800, 300, 1000, 600)))
 
 
@@ -338,3 +315,17 @@ def test_blob_count_mismatch():
     image = synth_layout(DEVICE, two_touching())
     with pytest.raises(GhgError, match=r"found 2 screens .* says 3"):
         reg.register_image(image, DEVICE, 3, 15, (255, 255, 255))
+
+
+def test_stored_is_2000x1000():
+    image = content((4000, 2000), (1000, 500, 3000, 1500))
+    out, scale = reg.stored(image)
+    assert out.size == (2000, 1000) and scale == 0.5
+    ys, xs = np.nonzero((np.asarray(out) < 128).all(axis=2))
+    assert (xs.min(), xs.max(), ys.min(), ys.max()) == (500, 1499, 250, 749)
+
+
+def test_stored_keeps_a_2000_image():
+    image = content((2000, 1000), (800, 300, 1200, 700))
+    out, scale = reg.stored(image)
+    assert out is image and scale == 1.0

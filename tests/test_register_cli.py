@@ -210,3 +210,41 @@ def test_register_hand_slot_reorders(inputs, capsys):
     layout = load_layout(layouts / "2t-white")
     assert layout.slots[1].corners[0] == (1700, 360)
     assert check_layout(layout) == []
+
+
+@pytest.fixture
+def large(tmp_path):
+    """Two watches on a 3000x1500 canvas, stored at 2000x1000: a scale of 2/3."""
+    from synth import make_affine
+
+    truths = [make_affine(DEVICE, (1050, 760), 1.2, -5), make_affine(DEVICE, (1950, 740), 1.3, 8)]
+    image = tmp_path / "large.png"
+    synth_layout(DEVICE, truths, size=(3000, 1500)).save(image)
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text(PROMPT, encoding="utf-8")
+    expected = [true_corners(DEVICE, t) * 2000 / 3000 for t in truths]
+    return image, prompt, tmp_path / "layouts", expected
+
+
+def test_register_stores_2000x1000(large, capsys):
+    image, prompt, layouts, expected = large
+    assert run(image, prompt, layouts) == 0
+    layout = load_layout(layouts / "2t-white")
+    assert layout.size == (2000, 1000)
+    with Image.open(layout.image_path) as stored:
+        assert stored.size == (2000, 1000)
+    for slot, truth in zip(layout.slots, expected, strict=True):
+        assert np.abs(np.array(slot.corners) - truth).max() < 0.5
+    assert check_layout(layout) == []
+
+
+def test_register_hand_slot_in_stored_pixels(large, capsys):
+    image, prompt, layouts, expected = large
+    given = np.round(expected[0] + [[3, 0], [3, 0], [3, 0], [3, 0]], 2)
+    text = ",".join(f"{v:g}" for v in given.ravel())
+    assert run(image, prompt, layouts, "--slot", f"1={text}") == 0
+    layout = load_layout(layouts / "2t-white")
+    assert np.array_equal(np.array(layout.slots[0].corners), given)
+    assert np.abs(np.array(layout.slots[1].corners) - expected[1]).max() < 0.5
+    out = capsys.readouterr().out
+    assert "slot 1: corners given by hand" in out
