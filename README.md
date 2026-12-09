@@ -18,8 +18,8 @@ uv tool install garmin-hero-generator    # or: pipx install garmin-hero-generato
 ```
 
 The command is `ghg`, or `garmin-hero-generator` in full; `ghg --version` prints its version, and
-`ghg --about` the version with the developer, the source and the licence. The layouts come with the package, so a
-version's layouts are the ones it was released with; the
+`ghg --about` the version with the developer, the source and the licence. The layouts come with the
+package, so a version's layouts are the ones it was released with; the
 [releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
 
 The next release's work, while it is under way, is on a branch `dev-<version>` (`main` holds the
