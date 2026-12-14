@@ -365,8 +365,10 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    watches by at least 0.024. Other pairings fail it: high-pass at the chosen roll against
    high-pass's own best upside down flags slot 4 (0.159 against 0.160). The sigmas matter too: 6
    in both images flips slots 3 and 4. A slot whose high-pass score is higher upside down is
-   flagged for the person to look at. A sigma scaled to the slot's size (6 · (a + b) / 2r0) is
-   the obvious generalisation, untested.
+   flagged for the person to look at. On `5a-white` (#27) slots 1 and 2 were flagged (0.129
+   against 0.117, 0.296 against 0.220), and the preview shows both the right way up: a false
+   alarm, on the two left-hand watches turned outwards. A sigma scaled to the slot's size
+   (6 · (a + b) / 2r0) is the obvious generalisation, untested.
 
 3. **The anchor: the drawn tick ring** (spike #10). The thin bright ring the model draws inside
    the dark area, of radius r_t = 228.85 centred at c_t = (329.10, 446.34) in the render (0.75
@@ -383,7 +385,9 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
      map, the dark-disc affine with step 2's roll, and is flagged. On `4b-white` the ring was found
      on 65% to 89% of rays (slot 2 lowest), so small watches will come close to this limit. That is
      only because the model draws the ring bolder than the render: the render's own ring, warped
-     to half size, is found on 12% to 25% of rays.
+     to half size, is found on 12% to 25% of rays. On `5a-white` (#27, 2026-12-14) the two outer
+     watches, their displays about 200 px across in the 2000x1000 layout and turned outwards,
+     found it on 240 and 215 rays and kept the dark disc's map; their previews sit right.
    - **The fit.** A conic is fitted by least squares to the found points (Hartley-normalised:
      centred, scaled to unit RMS distance). Each point's residual is the first-order distance
      |pᵀCp| / ‖∇(pᵀCp)‖, in layout pixels. A point is dropped when its residual is at least
@@ -686,6 +690,12 @@ variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24
   - `c`, lively: roll 20, pitch 35, yaw 40, with more depth and more overlap (30%).
 
   The arrangement within a variant is the model's, described in the prompt.
+- **Outside the variants: `5a-white`** (the owner's, 2026-12-14), the first five-watch layout:
+  five in a row, the larger centre watch facing forward, two smaller ones on each side turned
+  slightly outwards. Its prompt set roll 5, pitch 10, yaw 25, size ratio 1.6 and overlap 15, the
+  arrangement in the owner's words; the yaw is past `a`'s 15, and the registered slots measure 1.71
+  from largest to smallest. It takes the id `5a` as the owner named it; how it fits the variant
+  scheme (whether `a` widens, or it becomes a fourth variant) is the owner's to settle in #27.
 - **(call)** A black layout is made from its white twin by an edit in the same model ("replace
   only the background with flat pure black; move nothing"), so the two of a pair show the same
   arrangement. Each is registered on its own all the same, since an edit may move a watch by a
