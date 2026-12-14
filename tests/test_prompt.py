@@ -378,6 +378,23 @@ def test_depth_from_twenty_degrees(capsys):
     assert "Near the pitch limit" in flat(out)
 
 
+def test_no_watch_square_to_the_camera_yields_to_the_arrangement(capsys):
+    face_on = "one larger watch in the centre, facing straight forward"
+    code, out, _ = run(capsys, "--watches", "5", "--yaw", "25", face_on)
+    assert code == 0
+    assert (
+        "do not leave any of them square to the camera unless the arrangement asks for one."
+        in flat(out)
+    )
+
+
+def test_the_stored_fan_prompt_lets_its_centre_face_forward(capsys):
+    code, out, _ = run(capsys, "--preset", "5d-white")
+    assert code == 0
+    assert "facing straight forward" in out
+    assert "unless the arrangement asks for one" in flat(out)
+
+
 @pytest.mark.parametrize(
     "background, name",
     [("#fefefe", "white"), ("#f3f4f5", "white"), ("#f2ffff", "f2ffff"), ("#0b0000", "black")],

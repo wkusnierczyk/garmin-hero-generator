@@ -176,7 +176,12 @@ def _rotation(o: Options) -> tuple[str, str]:
     if not one:
         more.append(
             "Give each watch a different attitude; do not turn them all alike"
-            + (", and do not leave any of them square to the camera." if depth else ".")
+            + (
+                ", and do not leave any of them square to the camera unless the arrangement"
+                " asks for one."
+                if depth
+                else "."
+            )
         )
     if o.pitch or o.yaw:
         more.append(
