@@ -186,7 +186,7 @@ def _rotation(o: Options) -> tuple[str, str]:
     if o.pitch or o.yaw:
         more.append(
             "Each screen is foreshortened with its watch, as a flat black disc seen at an"
-            " angle: an ellipse, never bulging."
+            " angle: an ellipse, never bulging; a circle only on a watch that faces the camera squarely."
         )
     if more:
         lines.append(_wrap(" ".join(more), first="  ", rest="  "))
@@ -195,7 +195,8 @@ def _rotation(o: Options) -> tuple[str, str]:
         check += (
             " The watch shows real depth; it is not a flat front-on picture."
             if one
-            else " The watches show real depth, as stated; none is a flat front-on picture."
+            else " The watches show real depth, as stated; none is a flat front-on picture"
+            " unless the arrangement asks for one."
         )
     return "\n".join(lines), check
 

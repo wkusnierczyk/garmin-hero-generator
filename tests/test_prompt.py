@@ -382,17 +382,22 @@ def test_no_watch_square_to_the_camera_yields_to_the_arrangement(capsys):
     face_on = "one larger watch in the centre, facing straight forward"
     code, out, _ = run(capsys, "--watches", "5", "--yaw", "25", face_on)
     assert code == 0
+    text = flat(out)
     assert (
-        "do not leave any of them square to the camera unless the arrangement asks for one."
-        in flat(out)
+        "do not leave any of them square to the camera unless the arrangement asks for one." in text
     )
+    assert "a circle only on a watch that faces the camera squarely." in text
+    assert "none is a flat front-on picture unless the arrangement asks for one." in text
 
 
-def test_the_stored_fan_prompt_lets_its_centre_face_forward(capsys):
-    code, out, _ = run(capsys, "--preset", "5d-white")
+def test_the_stored_fan_prompt_is_the_generators(capsys):
+    stored = get_layout("5d-white").prompt_path.read_text(encoding="utf-8")
+    description = stored.split("ARRANGEMENT", 1)[1].splitlines()[1]
+    assert "facing straight forward" in description
+    options = ["--roll", "5", "--pitch", "10", "--yaw", "25", "--size-ratio", "1.6"]
+    code, out, _ = run(capsys, "--watches", "5", *options, "--overlap", "15", description)
     assert code == 0
-    assert "facing straight forward" in out
-    assert "unless the arrangement asks for one" in flat(out)
+    assert out == stored
 
 
 @pytest.mark.parametrize(
