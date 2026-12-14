@@ -9,8 +9,9 @@ prompts that made them live in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
 Above, the layout `5d-white` filled with the tool's test cards: on each screen the green ring sits
-inside the bezel and the arrow points to the watch's 12 o'clock, where a face's frames go. The
-[gallery](https://wkusnierczyk.github.io/garmin-hero-generator/) shows every layout so.
+inside the bezel and the arrow points to the watch's 12 o'clock, showing where, and which way up, a
+face's frames will sit. The [gallery](https://wkusnierczyk.github.io/garmin-hero-generator/) shows
+every layout this way, blank and filled.
 
 The design is in
 [`docs/design.md`](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/docs/design.md).
