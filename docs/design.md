@@ -541,7 +541,8 @@ within 0.5 px of its twin's (in the stored image's pixels). When the counts diff
 than two screens, or a screen lands more than 10 px from its twin's, the edit has moved something:
 `register` says so and frames and registers the image on its own, as before. So it does when the
 source's frame, carried into the image, would be under 2000 px wide (a 2000 px source and a twin
-a pixel or two smaller) or would miss the image. (With two screens, a move along the line between
+a pixel or two smaller), would miss the image, or would cut a screen (one near the source's edge,
+moved outwards by a few pixels), which registration would then not find. (With two screens, a move along the line between
 them reads as a change of scale; only a move across it is caught.)
 
 Lined up, the image takes its twin's **frame**: the stored image's rectangle carried back into the
@@ -700,7 +701,8 @@ and the layouts drawn from it are committed to this public repository and shippe
   with their source (scale, frame, each slot's centre and 12 o'clock), are cut to its frame and
   register to its corners; moved across the line between them, or one of them missing, they are
   not twins; nor is a twin whose source's frame would be under 2000 px wide (a 2000 px source
-  and a twin 0.2% smaller: 1996), which is registered on its own. A twin's roll is taken unsearched, and one 8 degrees off is turned back by step 4 and
+  and a twin 0.2% smaller: 1996), or whose frame would cut a screen (screens 5 px from the
+  source's top, moved −9 and +9 px), which is registered on its own. A twin's roll is taken unsearched, and one 8 degrees off is turned back by step 4 and
   flagged. Through the command line, a taller black twin of a layout registered from a 3000x1500 image is stored with its
   source's corners.
 

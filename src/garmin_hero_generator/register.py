@@ -724,8 +724,11 @@ class Twin:
         return [((c - self.offset) / self.scale - corner, t) for c, t in self.twelves]
 
 
-def _centres(grey: np.ndarray, device) -> np.ndarray:
-    return np.array([dark_disc(blob, device).centre for blob in find_screens(grey)]).reshape(-1, 2)
+def _screens(grey: np.ndarray, device) -> tuple[np.ndarray, list[tuple[int, int, int, int]]]:
+    """The screens' dark-disc centres and their boxes (x, y, w, h)."""
+    blobs = find_screens(grey)
+    centres = np.array([dark_disc(blob, device).centre for blob in blobs]).reshape(-1, 2)
+    return centres, [blob.box for blob in blobs]
 
 
 def slot_twelve(corners) -> tuple[np.ndarray, float]:
@@ -741,10 +744,10 @@ def match_twin(image: Image.Image, source: Image.Image, corners, device) -> Twin
     slots' corners are ``corners``: the scale and shift that best carry the image's screens onto
     the source's, paired left to right. Raises ``NotTwins`` when the screens cannot be paired, when
     one has moved more than ``TWIN_SHIFT``, or when the source's frame here would be unusable
-    (under ``WIDTH`` wide, or off the image)."""
+    (under ``WIDTH`` wide, off the image, or cutting a screen, which would then not be found)."""
     rgb = _rgb(image)
-    p = _centres(to_grey(rgb), device)
-    q = _centres(to_grey(np.asarray(source.convert("RGB"))), device)
+    p, boxes = _screens(to_grey(rgb), device)
+    q, _ = _screens(to_grey(np.asarray(source.convert("RGB"))), device)
     if min(len(p), len(q)) < 2:
         raise NotTwins(f"fewer than two screens to line up by ({len(q)} in it, {len(p)} here)")
     if len(p) != len(q):
@@ -764,6 +767,10 @@ def match_twin(image: Image.Image, source: Image.Image, corners, device) -> Twin
         raise NotTwins(f"its frame here would be {width}x{height}, under {WIDTH} px wide")
     if x0 >= w or y0 >= h or x0 + width <= 0 or y0 + height <= 0:
         raise NotTwins("its frame here misses the image")
+    # as find_screens drops a screen touching the frame's edge, each must lie strictly inside it
+    for k, (x, y, bw, bh) in enumerate(boxes, 1):
+        if not (x > x0 and y > y0 and x + bw < x0 + width and y + bh < y0 + height):
+            raise NotTwins(f"its frame here would cut screen {k} from the left")
     return twin
 
 

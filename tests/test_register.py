@@ -527,3 +527,20 @@ def test_twin_frame_at_the_minimum_width(scale, ok):
     else:
         with pytest.raises(reg.NotTwins, match="1996x998, under 2000 px wide"):
             reg.match_twin(image, source, corners, DEVICE)
+
+
+def test_twin_frame_cutting_a_screen():
+    """Screens about 5 px from the source's top, moved -9 and +9 px in the twin about a common
+    shift: they match (9 px apart), but the source's frame would cut the first, which framing on
+    its own keeps whole (Codex, PR #39): not twins."""
+    truths = [make_affine(DEVICE, (600, 200), 0.78, -6), make_affine(DEVICE, (1400, 200), 0.78, 5)]
+    source = synth_layout(DEVICE, truths)
+    top = min(b.box[1] for b in reg.find_screens(grey(source)))
+    assert 2 <= top <= 8
+    corners = [true_corners(DEVICE, t) for t in truths]
+    moved = [reg.Affine(t.A, t.t + (0, 50 + dy)) for t, dy in zip(truths, (-9, 9))]
+    image = synth_layout(DEVICE, moved, size=(2000, 1100), background="#000000")
+    with pytest.raises(reg.NotTwins, match="cut screen 1"):
+        reg.match_twin(image, source, corners, DEVICE)
+    framed, _, box = reg.normalise(image)
+    assert len(reg.find_screens(grey(framed), box)) == 2
