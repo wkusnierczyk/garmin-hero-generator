@@ -694,8 +694,9 @@ variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24
     measure 1.71 from largest to smallest, past the prompt's 1.6.
 
   The arrangement within `a`, `b` and `c` is the model's, described in the prompt; `d` fixes it.
-- **How many watches** (the owner's, 2026-12-14): five is enough, so no six-watch layouts; an odd
-  number of watches reads better than an even one.
+- **How many watches** (the owner's, 2026-12-14): an odd number of watches reads better than an
+  even one, so the collection goes on with five-watch layouts, not four- or six-watch ones; five
+  is enough. `4b-white`, already released and in use, stays.
 - **(call)** A black layout is made from its white twin by an edit in the same model ("replace
   only the background with flat pure black; move nothing"), so the two of a pair show the same
   arrangement. Each is registered on its own all the same, since an edit may move a watch by a
