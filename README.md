@@ -9,11 +9,11 @@ prompts that made them live in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
 The layout `5d-white`, as the image model drew it with blank screens, and filled with a game's
-frames ([Rockits](https://github.com/wkusnierczyk/garmin-rockits)) by `ghg generate`:
+frames ([Rockits](https://github.com/wkusnierczyk/garmin-rockits), its other edition's screens than the hero above) by `ghg generate`:
 
 | The layout | Filled |
 |:-:|:-:|
-| ![The 5d-white layout: five watches with dark, blank screens](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/layout-5d-white.jpg) | ![The same five watches, each screen showing a frame of the game, warped to its angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/hero-5d-white.jpg) |
+| ![The 5d-white layout: five watches with dark, blank screens](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/layout-5d-white.jpg) | ![The same five watches, each screen showing a frame of the game, warped to its angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/filled-5d-white.jpg) |
 
 The design is in
 [`docs/design.md`](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/docs/design.md).
