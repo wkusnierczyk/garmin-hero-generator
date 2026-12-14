@@ -51,8 +51,9 @@ LIMITS
   crown come into view. At least four of the five watches show visible case depth:
   the side wall of the case, the lugs and the thickness of the strap. Give each
   watch a different attitude; do not turn them all alike, and do not leave any of
-  them square to the camera. Each screen is foreshortened with its watch, as a flat
-  black disc seen at an angle: an ellipse, never bulging.
+  them square to the camera unless the arrangement asks for one. Each screen is
+  foreshortened with its watch, as a flat black disc seen at an angle: an ellipse,
+  never bulging; a circle only on a watch that faces the camera squarely.
 - SIZE — the largest watch is at most 1.6x the linear size of the smallest. They
   read as the same object at different distances, not as different products.
 
@@ -74,7 +75,7 @@ BEFORE YOU RETURN THE IMAGE, CHECK
   input.
 - No watch hidden by more than 15%.
 - Rotations within the stated limits. The watches show real depth, as stated; none
-  is a flat front-on picture.
+  is a flat front-on picture unless the arrangement asks for one.
 - Largest/smallest ratio within 1.6x.
 - Every watch inside the picture area with the stated margin.
 - One consistent light. No added text or objects.
