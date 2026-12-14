@@ -1,0 +1,1 @@
+Replace only the background with a flat pure black (#000000): no gradient, no vignette, no visible surface. Move nothing: every watch keeps exactly its place, size, angle and outline. The screens stay pure black glass, switched off, with nothing on them. Keep a soft contact shadow under each watch, as faint as black allows. Keep the image's size.

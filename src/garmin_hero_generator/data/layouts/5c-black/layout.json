@@ -1,0 +1,17 @@
+{
+  "id": "5c-black",
+  "description": "a diagonal cascade from near left to far right, tucked together",
+  "device": "epix2pro47mm",
+  "size": [2000, 1000],
+  "background": "#000000",
+  "source": {"model": "Gemini 4 (neon), Nano Banana 3", "date": "2026-12-14"},
+  "made_from": "5c-white",
+  "roll_limit": 20,
+  "slots": [
+    {"corners": [[233.55, 485.94], [462.56, 490.28], [441.12, 745.54], [212.11, 741.2]], "note": "left, the largest"},
+    {"corners": [[709.49, 414.26], [930.34, 408.2], [952.97, 655.97], [732.12, 662.03]], "note": "left of centre"},
+    {"corners": [[952.63, 275.36], [1178.43, 267.77], [1224.65, 478.02], [998.86, 485.61]], "note": "centre"},
+    {"corners": [[1310.78, 253.85], [1507.88, 250.88], [1528.82, 475.13], [1331.73, 478.1]], "note": "right"},
+    {"corners": [[1603.01, 168.95], [1781.2, 166.13], [1803.32, 371.02], [1625.12, 373.84]], "note": "right, the smallest"}
+  ]
+}
