@@ -1,6 +1,6 @@
 # Garmin Hero Generator
 
-![A store hero made by this tool: five epix Pro watches in a row on white, the larger centre one facing forward and two smaller on each side turned slightly outwards, their screens showing a watch game's title, pause menu, play, wave and game-over screens](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/hero-5d-white.jpg)
+![The layout 5d-white filled by this tool with its test cards: five epix Pro watches in a row on white, the larger centre one facing forward and two smaller on each side turned slightly outwards, each screen a numbered grid with a green ring and an arrow to 12 o'clock, warped to its watch's angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/5d-white-test-cards.jpg)
 
 Store hero images for Garmin watch faces. An image model draws a few layouts of watches with
 blank screens, once; this tool fills a face's own captured frames into a layout's screens by a
@@ -8,13 +8,9 @@ perspective warp, so the screens in the hero are the face's own pixels. The layo
 prompts that made them live in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
-The layout `5d-white`, as the image model drew it with blank screens, and filled by `ghg generate`
-with a game's frames ([Rockits](https://github.com/wkusnierczyk/garmin-rockits) Premium's; the
-hero above has the free edition's):
-
-| The layout | Filled |
-|:-:|:-:|
-| ![The 5d-white layout: five watches with dark, blank screens](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/layout-5d-white.jpg) | ![The same five watches, each screen showing a frame of the game, warped to its angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/filled-5d-white.jpg) |
+Above, the layout `5d-white` filled with the tool's test cards: on each screen the green ring sits
+inside the bezel and the arrow points to the watch's 12 o'clock, where a face's frames go. The
+[gallery](https://wkusnierczyk.github.io/garmin-hero-generator/) shows every layout so.
 
 The design is in
 [`docs/design.md`](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/docs/design.md).
