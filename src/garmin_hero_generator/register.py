@@ -185,6 +185,15 @@ def _wrap(degrees: float) -> float:
     return (degrees + 180.0) % 360.0 - 180.0
 
 
+def near_edge(disc: Disc, r_ref: float, c_ref, rho: float, limit: float) -> bool:
+    """Whether the map at roll ``rho`` puts the watch's 12 o'clock within ``ROLL_EDGE`` of the
+    window's bounds, ±``limit`` (inclusive). The window bounds that direction, not rho, and on a
+    tilted watch the two move at different rates. A window of a whole turn has no edge."""
+    if limit >= 180.0:
+        return False
+    return abs(twelve(affine_for_roll(disc, r_ref, c_ref, rho).A)) >= limit - ROLL_EDGE
+
+
 @dataclass
 class RollResult:
     rho: float
@@ -271,11 +280,9 @@ def roll_search(
     plain = {rho: score(rho) for rho in coarse}
     best = max(plain, key=plain.get)
     rho, ncc = refine(best)
-    window = set(plain)
 
     def at_edge(rho: float) -> bool:
-        steps = np.arange(-ROLL_EDGE, ROLL_EDGE + 0.5, 1.0)
-        return any(_wrap(rho + d) not in window for d in steps)
+        return near_edge(disc, r_ref, c_ref, rho, limit)
 
     if not at_edge(best):
         return RollResult(rho, ncc, score(rho, True), high_flipped)
@@ -284,7 +291,9 @@ def roll_search(
     peaks = [
         r
         for r in coarse
-        if not at_edge(r) and plain[r] > plain[_wrap(r - 1)] and plain[r] >= plain[_wrap(r + 1)]
+        if not at_edge(r)
+        and plain[r] > plain.get(_wrap(r - 1), -np.inf)
+        and plain[r] >= plain.get(_wrap(r + 1), -np.inf)
     ]
     if peaks:
         other, other_ncc = refine(max(peaks, key=plain.get))
@@ -490,18 +499,19 @@ def register_slot(
     if found.inside is not None:
         # step 2's best lies at its window's edge: steps 3-4 from inside it too, and the bezel's
         # marks choose
-        inside = _anchor(images, disc, device, found.inside)
-        apart = abs(_wrap(twelve(run.final.A) - twelve(inside.final.A)))
-        better, worse = (inside, run) if inside.turn.ncc > run.turn.ncc else (run, inside)
-        if better is inside:
-            run, edge = inside, found
+        outer, inner = run, _anchor(images, disc, device, found.inside)
+        apart = abs(_wrap(twelve(outer.final.A) - twelve(inner.final.A)))
+        better, worse = (inner, outer) if inner.turn.ncc > outer.turn.ncc else (outer, inner)
+        if better is inner:
+            run, edge = inner, found
         if apart > ROLL_AGREE:
-            where = "inside it" if better is inside else "at the edge"
+            where = "inside it" if better is inner else "at the edge"
             flags.append(
-                f"the roll search's best match lay at its window's edge ({found.rho:+.1f}); from"
-                f" there and from inside it ({found.inside.rho:+.1f}) the bezel's marks put 12"
-                f" o'clock {apart:.1f}° apart, and match better {where} ({better.turn.ncc:.3f}"
-                f" against {worse.turn.ncc:.3f}): check that the arrow points to its 12 o'clock"
+                f"the roll search's best match lay at its window's edge (12 o'clock at"
+                f" {twelve(outer.first.A):+.1f}°); from there and from inside it"
+                f" ({twelve(inner.first.A):+.1f}°) the bezel's marks put 12 o'clock {apart:.1f}°"
+                f" apart, and match better {where} ({better.turn.ncc:.3f} against"
+                f" {worse.turn.ncc:.3f}): check that the arrow points to its 12 o'clock"
             )
     roll, first, tick, turn, final = run.roll, run.first, run.tick, run.turn, run.final
     if roll.flagged:
@@ -729,11 +739,15 @@ def slot_twelve(corners) -> tuple[np.ndarray, float]:
 def match_twin(image: Image.Image, source: Image.Image, corners, device) -> Twin:
     """``image`` lined up with ``source``, the stored image of the layout it was edited from, whose
     slots' corners are ``corners``: the scale and shift that best carry the image's screens onto
-    the source's, paired left to right. Raises ``NotTwins`` when the screens cannot be paired, or
-    one has moved more than ``TWIN_SHIFT``."""
-    p = _centres(to_grey(_rgb(image)), device)
+    the source's, paired left to right. Raises ``NotTwins`` when the screens cannot be paired, when
+    one has moved more than ``TWIN_SHIFT``, or when the source's frame here would be unusable
+    (under ``WIDTH`` wide, or off the image)."""
+    rgb = _rgb(image)
+    p = _centres(to_grey(rgb), device)
     q = _centres(to_grey(np.asarray(source.convert("RGB"))), device)
-    if len(p) != len(q) or len(p) < 2:
+    if min(len(p), len(q)) < 2:
+        raise NotTwins(f"fewer than two screens to line up by ({len(q)} in it, {len(p)} here)")
+    if len(p) != len(q):
         raise NotTwins(f"its {len(q)} screens and this image's {len(p)} do not pair up")
     pm, qm = p.mean(axis=0), q.mean(axis=0)
     scale = float(((p - pm) * (q - qm)).sum() / ((p - pm) ** 2).sum())
@@ -743,8 +757,14 @@ def match_twin(image: Image.Image, source: Image.Image, corners, device) -> Twin
         raise NotTwins(
             f"its screens and this image's lie up to {shift:.1f} px apart (over {TWIN_SHIFT:g})"
         )
-    twelves = [slot_twelve(c) for c in corners]
-    return Twin(scale, offset, shift, source.size, twelves)
+    twin = Twin(scale, offset, shift, source.size, [slot_twelve(c) for c in corners])
+    x0, y0, width = twin.frame
+    height, (h, w) = width // 2, rgb.shape[:2]
+    if width < WIDTH:
+        raise NotTwins(f"its frame here would be {width}x{height}, under {WIDTH} px wide")
+    if x0 >= w or y0 >= h or x0 + width <= 0 or y0 + height <= 0:
+        raise NotTwins("its frame here misses the image")
+    return twin
 
 
 def stored(image: Image.Image) -> tuple[Image.Image, float]:

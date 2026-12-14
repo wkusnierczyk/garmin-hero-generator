@@ -366,16 +366,17 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
 
    **A best roll at the window's edge** (#30). On the first collection's 3-watch layouts plain
    correlation did not peak on four slots: it rose steadily to the window's edge and settled there
-   (`3c-white` slots 1 and 2 at −31.5 and −31.7 under a window of ±30; `3a-black` slot 3 at −19.9
-   under ±20; `3b-black` slot 1 at −26.7 under ±25), about 20 to 30 degrees from the true roll, too far
-   for step 4 to bring back. That rise is the lighting, not the watch, and widening the window
+   (their 12 o'clock at −30.0 on `3c-white` slots 1 and 2, under a window of ±30; −19.9 on
+   `3a-black` slot 3, under ±20; −25.0 on `3b-black` slot 1, under ±25; the rolls ρ −31.5, −31.7,
+   −19.9 and −26.7), about 20 to 30 degrees from the true roll, too far for step 4 to bring back. That rise is the lighting, not the watch, and widening the window
    does not help: past the edge it goes on rising (`3a-black` beyond −60) or finds another false
    peak (`3c-white` slot 1 at −52). A match is a peak, with lower scores on both sides. So when
-   the best coarse roll lies within 2 degrees of the window's edge, steps 3–4 run twice: from it,
-   and from the best coarse peak (a roll scoring above both neighbours) at least 2 degrees inside
-   the window, refined as above, or, where there is none, from upright. The start whose step 4
+   the best coarse roll puts 12 o'clock within 2 degrees of the window's bounds (inclusive; a
+   window of a whole turn has none), steps 3–4 run twice: from it, and from the best coarse peak (a
+   roll scoring above both neighbours) whose 12 o'clock is more than 2 degrees inside them, refined as above, or, where there is none, from upright. The start whose step 4
    correlation is higher wins: the bezel's marks, not the lighting, choose. When the two final 12
-   o'clock directions differ by more than 2 degrees the slot is flagged, naming both scores; when
+   o'clock directions differ by more than 2 degrees the slot is flagged, naming both starts' 12
+   o'clock directions and both scores; when
    they agree, the two starts confirm each other. On the four slots the inside start wins and
    lands on the hand-corrected roll (all within 0.2 px of the committed corners); on `3a-black`
    slots 1 and 2, whose best also lay at the edge, both starts end on the same roll. No other slot
@@ -493,7 +494,7 @@ format does not change.
 | the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
 | the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, under 0.1, at the limit, or past the roll window |
-| a best roll at the window's edge (#30) | within 2 degrees of it; steps 3–4 also from the best peak at least 2 degrees inside, or upright; the higher step 4 correlation wins; flagged when the two final 12 o'clocks differ by more than 2 degrees |
+| a best roll at the window's edge (#30) | its 12 o'clock within 2 degrees of the window's bounds, inclusive (none on a whole turn); steps 3–4 also from the best peak more than 2 degrees inside, or upright; the higher step 4 correlation wins; flagged when the two final 12 o'clocks differ by more than 2 degrees |
 | twins (`--made-from`, #30) | screens paired left to right, at least two, each within 10 px (the source's stored pixels) of its twin's after a least-squares scale and shift; the source's frame and each slot's 12 o'clock taken; flagged when the final 12 o'clock is more than 2 degrees from the twin's |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
@@ -538,8 +539,10 @@ image as given and in the stored image, paired left to right, and the scale and 
 one set onto the other by least squares. On the first collection's three pairs every screen lands
 within 0.5 px of its twin's (in the stored image's pixels). When the counts differ, there are fewer
 than two screens, or a screen lands more than 10 px from its twin's, the edit has moved something:
-`register` says so and frames and registers the image on its own, as before. (With two screens, a
-move along the line between them reads as a change of scale; only a move across it is caught.)
+`register` says so and frames and registers the image on its own, as before. So it does when the
+source's frame, carried into the image, would be under 2000 px wide (a 2000 px source and a twin
+a pixel or two smaller) or would miss the image. (With two screens, a move along the line between
+them reads as a change of scale; only a move across it is caught.)
 
 Lined up, the image takes its twin's **frame**: the stored image's rectangle carried back into the
 image, its width made even, and the image cut or padded with its own background to it. Each twin
@@ -553,7 +556,8 @@ Each slot then takes its **roll** from its twin's slot (the one whose display ce
 the image, lies nearest the screen): the direction of 12 o'clock through the twin's corners, and the
 roll ρ that puts the dark disc's map's 12 o'clock there (solved as in step 3), in place of step 2's
 search. Steps 3 and 4 run as usual, so a watch the edit did move or turn a little is still fitted
-on its own, and the half-turn guard still runs. A slot whose final 12 o'clock lies more than 2
+on its own, and the half-turn guard still runs. As for a searched roll, the guard's high-pass
+score is taken at the roll steps 3–4 start from (here the twin's), not at the final one. A slot whose final 12 o'clock lies more than 2
 degrees from its twin's is flagged. On the first collection the final rolls stay within 0.2 degree
 of the twins' and the corners within 0.8 px of the committed ones, with no hand correction.
 
@@ -687,13 +691,17 @@ and the layouts drawn from it are committed to this public repository and shippe
 - **A best roll at the window's edge** (#30): a synthetic watch turned past its window (30 under a
   window of ±20, 40 under ±15) is found at the edge, with a start inside it (the hour marks' alias,
   or upright); a slot whose step 2 is forced to an edge 26 degrees off, with a start 3 degrees off
-  inside, ends on the true roll and is flagged; one forced 12 degrees off, with a start 5 off,
-  ends there unflagged.
+  inside, ends on the true roll and is flagged as matching better inside; one forced 2 degrees off,
+  with a start 27 off inside, ends on it from the edge and is flagged as matching better at the
+  edge; one forced 12 degrees off, with a start 5 off, ends there unflagged; the report line says
+  which start it took. The edge is judged on the 12 o'clock direction, not ρ: on a disc of axes
+  180 and 95, at either orientation, 12 o'clock at ±23.001 is at the edge of ±25 and 22.999 is not.
 - **Twins** (#30): the same two watches on black, 1.5 times the size, in a taller frame, line up
   with their source (scale, frame, each slot's centre and 12 o'clock), are cut to its frame and
   register to its corners; moved across the line between them, or one of them missing, they are
-  not twins. A twin's roll is taken unsearched, and one 8 degrees off is turned back by step 4 and
-  flagged. Through the command line, a taller black twin of a 3000x1500 layout is stored with its
+  not twins; nor is a twin whose source's frame would be under 2000 px wide (a 2000 px source
+  and a twin 0.2% smaller: 1996), which is registered on its own. A twin's roll is taken unsearched, and one 8 degrees off is turned back by step 4 and
+  flagged. Through the command line, a taller black twin of a layout registered from a 3000x1500 image is stored with its
   source's corners.
 
 ## Approaches considered

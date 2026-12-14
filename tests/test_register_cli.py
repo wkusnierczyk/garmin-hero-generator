@@ -287,3 +287,21 @@ def test_register_twin_framed_as_its_source(large, tmp_path, capsys):
     assert layout.size == (2000, 1000) and layout.background == "#000000"
     for slot, truth in zip(layout.slots, expected, strict=True):
         assert np.abs(np.array(slot.corners) - truth).max() < 0.5
+
+
+def test_register_twin_too_narrow_registers_on_its_own(inputs, tmp_path, capsys):
+    """A twin whose source's frame would come out under 2000 px wide is not lined up, and is
+    registered on its own (Codex, PR #39)."""
+    from garmin_hero_generator.register import Affine
+
+    image, prompt, layouts = inputs
+    assert run(image, prompt, layouts) == 0
+    smaller = [Affine(0.998 * t.A, 0.998 * t.t) for t in two_touching(DEVICE)]
+    black = tmp_path / "black.png"
+    synth_layout(DEVICE, smaller, background="#000000").save(black)
+    capsys.readouterr()
+    assert run(black, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
+    err = capsys.readouterr().err
+    assert "--made-from 2t-white: its frame here would be 1996x998" in err
+    assert "registered on its own" in err
+    assert load_layout(layouts / "2t-black").size == (2000, 1000)

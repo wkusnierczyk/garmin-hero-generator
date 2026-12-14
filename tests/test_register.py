@@ -393,20 +393,30 @@ def _edge_result(truth_roll, edge_off, inside_off):
 @pytest.mark.parametrize(
     "edge_off, inside_off, taken, flagged",
     [
-        (26, 3, "inside", True),  # step 4 cannot reach the truth from the edge (#30)
-        (-12, 5, None, False),  # both reach it: no doubt
+        (26, 3, "inside", "match better inside it"),  # step 4 cannot reach it from the edge (#30)
+        (2, -27, "edge", "match better at the edge"),  # nor from inside
+        (-12, 5, None, None),  # both reach it: no doubt
     ],
 )
 def test_edge_and_inside_choose_by_the_marks(monkeypatch, edge_off, inside_off, taken, flagged):
+    from garmin_hero_generator.cli import _report
+
     truth = make_affine(DEVICE, (1000, 500), 0.8, -4, 0.85, 20)
     monkeypatch.setattr(reg, "roll_search", _edge_result(-4, edge_off, inside_off))
     (slot,) = reg.register_image(synth_layout(DEVICE, [truth]), DEVICE, 1, 15, (255, 255, 255))
     assert abs(reg.twelve(slot.final.A) + 4) < 0.3
     assert np.abs(np.array(slot.corners) - true_corners(DEVICE, truth)).max() < 1
+    report = _report(1, slot, False)
     if taken == "inside":
-        assert slot.edge is not None and slot.roll is not slot.edge
-    assert any("window's edge" in flag for flag in slot.flags) == flagged
-    if not flagged:
+        assert slot.edge is not None and slot.roll is not slot.edge and not slot.roll.edge
+        assert f"inside the window, not {slot.edge.rho:+.1f} at its edge" in report
+    elif taken == "edge":
+        assert slot.edge is None and slot.roll.edge
+        assert "at the window's edge (correlation" in report
+    if flagged:
+        (flag,) = [f for f in slot.flags if "window's edge" in f]
+        assert flagged in flag and "12 o'clock at" in flag
+    else:
         assert slot.flags == []
 
 
@@ -423,20 +433,38 @@ def test_seeded_roll(seed_off, flagged):
     assert abs(reg.twelve(slot.first.A) - (6 + seed_off)) < 1e-6
     assert abs(reg.twelve(slot.final.A) - 6) < 0.3
     assert any("its twin's" in flag for flag in slot.flags) == flagged
+    from garmin_hero_generator.cli import _report
+
+    assert f"from its twin's 12 o'clock, {6 + seed_off:+.1f}°" in _report(1, slot, False)
 
 
-def _twins(shift=(0, 0)):
-    """A source layout (2000x1000) and its twin, the same two watches on black, 1.5 times the
-    size, with the source's frame at (30, 100) in a 3100x1700 image; ``shift`` moves the twin's
-    second watch."""
+@pytest.mark.parametrize("theta", [0.0, 90.0])
+def test_near_edge_is_on_twelve_o_clock(theta):
+    """The window bounds the 12 o'clock direction, not rho; on a tilted watch the two differ
+    (Codex, PR #39: axes 180 and 95, theta 90, rho 39 puts 12 o'clock at 23.14 under ±25)."""
+    disc = reg.Disc(np.array([500.0, 400.0]), 180.0, 95.0, theta)
+    r0, d = DEVICE.dark_disc_radius, DEVICE.dark_disc_centre
+    cases = [(23.001, True), (-23.001, True), (24.999, True), (22.999, False), (0.0, False)]
+    for twelve, edge in cases:
+        rho = reg.roll_for(disc, r0, twelve)
+        assert reg.near_edge(disc, r0, d, rho, 25.0) == edge
+    if theta == 90.0:
+        assert reg.near_edge(disc, r0, d, 39.0, 25.0)
+    assert not reg.near_edge(disc, r0, d, reg.roll_for(disc, r0, 179.0), 180.0)
+
+
+def _twins(shift=(0, 0), scale=1.5, at=(30, 100), size=(3100, 1700)):
+    """A source layout (2000x1000) and its twin, the same two watches on black, ``scale`` times
+    the size, with the source's frame at ``at`` in an image of ``size``; ``shift`` moves the
+    twin's second watch."""
     truths = two_touching(rolls=(-12, 9))
     source = synth_layout(DEVICE, truths)
     corners = [true_corners(DEVICE, t) for t in truths]
     moved = []
     for k, t in enumerate(truths):
-        offset = np.array([30.0, 100.0]) + (shift if k else (0, 0))
-        moved.append(reg.Affine(1.5 * t.A, 1.5 * t.t + offset))
-    twin = synth_layout(DEVICE, moved, size=(3100, 1700), background="#000000")
+        offset = np.array(at, float) + (shift if k else (0, 0))
+        moved.append(reg.Affine(scale * t.A, scale * t.t + offset))
+    twin = synth_layout(DEVICE, moved, size=size, background="#000000")
     return source, corners, twin, moved
 
 
@@ -468,12 +496,34 @@ def test_normalise_frame_pads():
 @pytest.mark.parametrize(
     "shift, watches, message",
     # two screens: a move along the line between them reads as a change of scale, so across it
-    [((0, 60), 2, "apart"), ((0, 0), 1, "do not pair up")],
+    [
+        ((0, 60), 2, "apart"),
+        ((0, 0), 1, "fewer than two screens to line up by"),
+        ((0, 0), 3, "its 3 screens and this image's 2 do not pair up"),
+    ],
 )
 def test_not_twins(shift, watches, message):
     source, corners, image, _ = _twins(shift)
     if watches == 1:
         source = synth_layout(DEVICE, two_touching()[:1])
         corners = corners[:1]
+    elif watches == 3:
+        third = make_affine(DEVICE, (1650, 500), 0.7, 3)
+        source = synth_layout(DEVICE, [*two_touching(), third])
+        corners = [*corners, true_corners(DEVICE, third)]
     with pytest.raises(reg.NotTwins, match=message):
         reg.match_twin(image, source, corners, DEVICE)
+
+
+@pytest.mark.parametrize("scale, ok", [(1.0, True), (0.998, False)])
+def test_twin_frame_at_the_minimum_width(scale, ok):
+    """A twin the size of its 2000 px source frames it at 2000; one a hair smaller (a watch moved
+    a pixel or two) would frame it at 1996, too narrow to register (Codex, PR #39): not twins."""
+    source, corners, image, _ = _twins(scale=scale, at=(0, 0), size=(2000, 1000))
+    if ok:
+        twin = reg.match_twin(image, source, corners, DEVICE)
+        assert twin.frame == (0, 0, 2000)
+        assert reg.normalise(image, twin.frame)[0].size == (2000, 1000)
+    else:
+        with pytest.raises(reg.NotTwins, match="1996x998, under 2000 px wide"):
+            reg.match_twin(image, source, corners, DEVICE)
