@@ -1,10 +1,19 @@
 # Garmin Hero Generator
 
+![A store hero made by this tool: five epix Pro watches in a row on white, the larger centre one facing forward and two smaller on each side turned slightly outwards, their screens showing a watch game's title, pause menu, play, wave and game-over screens](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/hero-5d-white.jpg)
+
 Store hero images for Garmin watch faces. An image model draws a few layouts of watches with
 blank screens, once; this tool fills a face's own captured frames into a layout's screens by a
 perspective warp, so the screens in the hero are the face's own pixels. The layouts and the
 prompts that made them live in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
+
+The layout `5d-white`, as the image model drew it with blank screens, and filled with a game's
+frames ([Rockits](https://github.com/wkusnierczyk/garmin-rockits)) by `ghg generate`:
+
+| The layout | Filled |
+|:-:|:-:|
+| ![The 5d-white layout: five watches with dark, blank screens](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/layout-5d-white.jpg) | ![The same five watches, each screen showing a frame of the game, warped to its angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/hero-5d-white.jpg) |
 
 The design is in
 [`docs/design.md`](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/docs/design.md).
