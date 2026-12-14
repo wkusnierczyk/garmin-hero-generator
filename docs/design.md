@@ -761,10 +761,12 @@ filled heroes by eye, and setting up publishing to PyPI.
 
 ## The first collection
 
-Decided by the owner, 2026-12-08: layouts of **3, 4, 5 and 6 watches**, each in **three orientation
-variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24 layouts**.
+Planned by the owner, 2026-12-08, as layouts of 3, 4, 5 and 6 watches in three variants each, white
+and black (24 layouts); settled on 2026-12-14 (below) as **3 and 5 watches**: `3a`, `3b`, `3c` and
+`5a`, `5b`, `5c`, `5d`, each on a **white and a black** background, with `4b-white` kept: **15
+layouts** (#27).
 
-- **Ids:** `<watches><variant>-<background>`, as `3a-white`, `6c-black`.
+- **Ids:** `<watches><variant>-<background>`, as `3a-white`, `5c-black`.
 - **The variants** (the owner's, 2026-12-09): they differ in how far the watches are turned, so
   that a face can pick a calm or a lively hero.
   - `a`, calm: nearly face-on, roll up to 10, pitch and yaw up to 15;
@@ -785,8 +787,11 @@ variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24
   move a watch by a few pixels; its frame and its roll come from the white twin, with `made_from`
   naming it ([Twins](#twins), #30). Where the edit does not hold the arrangement, the black one is generated afresh from
   the white one's prompt with the background changed.
-- **Six watches at 1440x720** are small: each screen is about 150 px across in the store's
-  image. Whether six still reads is for the owner's eye on the first one.
+- **The five-watch layouts** (2026-12-14): `5a`, `5b` and `5c` from their prompts, `5d-black` an
+  edit of `5d-white`'s stored image; every black one registered `--made-from` its white twin, the
+  screens lining up within 0.4 to 7.8 px. One slot was placed by hand: `5c-white`'s slot 3 (the
+  middle of the cascade), whose bezel's marks turned it to their ±20 degree limit, 40 degrees off;
+  its 12 o'clock taken from the drawn tick and lettering, and `5c-black`'s slot 3 from it.
 
 ## Calls
 
@@ -813,4 +818,5 @@ The owner's answers, 2026-12-08:
    committed here and shipped in the package, as the faces' public repositories already carry such
    renders in their store images.
 2. **Licence: MIT**, for the whole repository, layouts included.
-3. **The first collection: 24 layouts** ([The first collection](#the-first-collection)).
+3. **The first collection: 15 layouts** ([The first collection](#the-first-collection); 24 as
+   first planned).

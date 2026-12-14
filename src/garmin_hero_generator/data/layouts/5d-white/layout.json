@@ -4,7 +4,7 @@
   "device": "epix2pro47mm",
   "size": [2000, 1000],
   "background": "#ffffff",
-  "source": {"model": "Nano Banana 3", "date": "2026-12-14"},
+  "source": {"model": "Gemini 4 (neon), Nano Banana 3", "date": "2026-12-14"},
   "made_from": null,
   "roll_limit": 5,
   "slots": [
