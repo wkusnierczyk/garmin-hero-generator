@@ -365,8 +365,8 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    watches by at least 0.024. Other pairings fail it: high-pass at the chosen roll against
    high-pass's own best upside down flags slot 4 (0.159 against 0.160). The sigmas matter too: 6
    in both images flips slots 3 and 4. A slot whose high-pass score is higher upside down is
-   flagged for the person to look at. On `5a-white` (#27) slots 1 and 2 were flagged (0.129
-   against 0.117, 0.296 against 0.220), and the preview shows both the right way up: a false
+   flagged for the person to look at. On `5a-white` (#27) slots 1 and 2 were flagged (the right way
+   up 0.117 against upside down 0.129, and 0.220 against 0.296), and the preview shows both the right way up: a false
    alarm, on the two left-hand watches turned outwards. A sigma scaled to the slot's size
    (6 · (a + b) / 2r0) is the obvious generalisation, untested.
 
@@ -694,8 +694,8 @@ variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24
   five in a row, the larger centre watch facing forward, two smaller ones on each side turned
   slightly outwards. Its prompt set roll 5, pitch 10, yaw 25, size ratio 1.6 and overlap 15, the
   arrangement in the owner's words; the yaw is past `a`'s 15, and the registered slots measure 1.71
-  from largest to smallest. It takes the id `5a` as the owner named it; how it fits the variant
-  scheme (whether `a` widens, or it becomes a fourth variant) is the owner's to settle in #27.
+  from largest to smallest. It takes the id `5a-white`; how it fits the variant scheme (whether `a`
+  widens, it becomes a variant of its own, or it is renamed) is the owner's to settle in #27.
 - **(call)** A black layout is made from its white twin by an edit in the same model ("replace
   only the background with flat pure black; move nothing"), so the two of a pair show the same
   arrangement. Each is registered on its own all the same, since an edit may move a watch by a
