@@ -559,8 +559,12 @@ roll ρ that puts the dark disc's map's 12 o'clock there (solved as in step 3), 
 search. Steps 3 and 4 run as usual, so a watch the edit did move or turn a little is still fitted
 on its own, and the half-turn guard still runs. As for a searched roll, the guard's high-pass
 score is taken at the roll steps 3–4 start from (here the twin's), not at the final one. A slot whose final 12 o'clock lies more than 2
-degrees from its twin's is flagged. On the first collection the final rolls stay within 0.2 degree
-of the twins' and the corners within 0.8 px of the committed ones, with no hand correction.
+degrees from its twin's is flagged. On the first collection's 3-watch layouts the final rolls stay
+within 0.2 degree of the twins' and the corners within 0.8 px of the committed ones, with no hand
+correction. On the five-watch ones the rolls stay within about 0.5 degree, but one slot came out
+skewed with its roll right and only "the bezel's marks fix the roll poorly" flagged: `5a-black`'s
+slot 4, up to 34 px from its twin's corners; it was taken from the twin by hand. The twin's roll
+check does not see a wrong shape.
 
 ## Fill
 
@@ -789,9 +793,11 @@ layouts** (#27).
   the white one's prompt with the background changed.
 - **The five-watch layouts** (2026-12-14): `5a`, `5b` and `5c` from their prompts, `5d-black` an
   edit of `5d-white`'s stored image; every black one registered `--made-from` its white twin, the
-  screens lining up within 0.4 to 7.8 px. One slot was placed by hand: `5c-white`'s slot 3 (the
+  screens lining up within 0.4 to 7.8 px. Two slots were placed by hand. `5c-white`'s slot 3 (the
   middle of the cascade), whose bezel's marks turned it to their ±20 degree limit, 40 degrees off;
-  its 12 o'clock taken from the drawn tick and lettering, and `5c-black`'s slot 3 from it.
+  its 12 o'clock taken from the drawn tick and lettering, and `5c-black`'s slot 3 from it. And
+  `5a-black`'s slot 4, registered skewed (up to 34 px from its twin's corners, its roll right),
+  taken from `5a-white`'s, shifted by the mean offset of the other four screens (under 3 px).
 
 ## Calls
 
