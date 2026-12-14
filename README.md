@@ -152,10 +152,14 @@ The other commands read it with `--layouts layouts`: `ghg generate --layouts lay
 (after editing `layout.json` by hand, say) and checks it. `--write-previews` is for layouts being
 added; on the installed ones it would rewrite the package's own previews.
 `--roll LIMIT` is the roll limit the prompt set (15 by default); `--made-from ID` names the layout
-this one was edited from (a black twin's white one), whose roll limit it then takes. An existing
-layout is replaced only with `--force`.
+this one was edited from (a black twin's white one), whose roll limit it then takes. When the
+image's screens line up with that layout's (an edit that moved nothing), it is also framed as that
+layout was, so the pair is stored at the same scale, and each watch's roll starts from its twin's;
+otherwise it warns and registers the image on its own. An existing layout is replaced only with
+`--force`.
 
-It prints, for each slot, how well the screen's ellipses fitted, the roll it found, how far the
+It prints, for each slot, how well the screen's ellipses fitted, the roll it found (and where from:
+inside the search window, past a best match at its edge, or a twin), how far the
 two estimates of the display (the dark disc's and the drawn tick ring's) agree, and how far the
 bezel's ticks and lettering turned the roll at the end. A slot it doubts is
 named in a warning. **Look at the preview** before committing a layout: each test card's green ring
