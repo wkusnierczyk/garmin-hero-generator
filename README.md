@@ -8,8 +8,9 @@ perspective warp, so the screens in the hero are the face's own pixels. The layo
 prompts that made them live in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
-The layout `5d-white`, as the image model drew it with blank screens, and filled with a game's
-frames ([Rockits](https://github.com/wkusnierczyk/garmin-rockits), its other edition's screens than the hero above) by `ghg generate`:
+The layout `5d-white`, as the image model drew it with blank screens, and filled by `ghg generate`
+with a game's frames ([Rockits](https://github.com/wkusnierczyk/garmin-rockits) Premium's; the
+hero above has the free edition's):
 
 | The layout | Filled |
 |:-:|:-:|
