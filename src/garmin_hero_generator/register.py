@@ -27,6 +27,7 @@ except ImportError:  # the optional extra
     ) from None
 
 from .conic import ellipse, from_ellipse, residuals, robust_fit
+from .geometry import apply, homography
 
 THRESHOLD = 25  # grey level under which a pixel is dark
 MIN_AREA = 0.002  # of the image, for a screen blob
@@ -36,6 +37,8 @@ WINDOW = 0.35  # the window round a blob: its box widened by this share of its l
 BLUR = 1.0  # before correlating, both images
 HIGH_PASS = (6.0, 4.0)  # the guard's subtracted blur: render, layout
 ROLL_MARGIN = 10.0  # degrees searched beyond the prompt's roll limit
+ROLL_EDGE = 2.0  # degrees: a best roll this near the end of step 2's window is at its edge
+ROLL_AGREE = 2.0  # degrees: two final 12 o'clock directions further apart disagree
 TICK_BLUR = 0.8
 TICK_RAYS = 720
 TICK_STEPS = np.arange(-5.0, 5.0, 0.25)  # r_t - 5 to r_t + 4.75
@@ -171,6 +174,17 @@ def affine_for_roll(disc: Disc, r_ref: float, c_ref, rho: float) -> Affine:
     return Affine(a, disc.centre - a @ np.asarray(c_ref, float))
 
 
+def roll_for(disc: Disc, r_ref: float, degrees: float) -> float:
+    """The roll rho whose map puts the watch's 12 o'clock ``degrees`` from straight up."""
+    s = rot(disc.theta) @ np.diag([disc.a / r_ref, disc.b / r_ref])
+    v = np.linalg.solve(s, [np.sin(np.radians(degrees)), -np.cos(np.radians(degrees))])
+    return _wrap(disc.theta + float(np.degrees(np.arctan2(v[0], -v[1]))))
+
+
+def _wrap(degrees: float) -> float:
+    return (degrees + 180.0) % 360.0 - 180.0
+
+
 @dataclass
 class RollResult:
     rho: float
@@ -178,6 +192,9 @@ class RollResult:
     high: float  # the high-pass score at rho
     high_flipped: float  # at plain correlation's best upside-down roll
     flagged: bool = field(init=False)
+    edge: bool = False  # the best roll lies at the window's edge
+    inside: RollResult | None = None  # then: the best peak inside the window, or upright
+    seed: float | None = None  # the 12 o'clock it was given (a twin's), not searched
 
     def __post_init__(self):
         self.flagged = self.high_flipped > self.high
@@ -204,9 +221,13 @@ def _ring_mask(device, shape) -> np.ndarray:
     return ((r > inner) & (r < outer)).astype(np.uint8) * 255
 
 
-def roll_search(images: Images, blob: Blob, disc: Disc, device, roll_limit: float) -> RollResult:
+def roll_search(
+    images: Images, blob: Blob, disc: Disc, device, roll_limit: float, seed: float | None = None
+) -> RollResult:
     """Step 2: the roll by plain correlation over the bezel ring, only where 12 o'clock lies within
-    the window; the half turn guarded by a high-pass correlation."""
+    the window; the half turn guarded by a high-pass correlation. A best roll at the window's edge
+    comes with the best peak inside it (or upright, where there is none), for steps 3-4 to try
+    too. With ``seed`` (a twin's 12 o'clock), the roll that puts 12 o'clock there, unsearched."""
     x0, y0, x1, y1 = _window(blob, images.layout.shape)
     size = (x1 - x0, y1 - y0)
     ring = _ring_mask(device, images.ref.shape)
@@ -230,19 +251,48 @@ def roll_search(images: Images, blob: Blob, disc: Disc, device, roll_limit: floa
     def upright(rho: float) -> bool:
         return abs(twelve(affine_for_roll(disc, r_ref, c_ref, rho).A)) <= limit
 
+    def refine(rho: float) -> tuple[float, float]:
+        fine = [float(r) for r in rho + np.arange(-2.0, 2.0001, 0.1) if upright(r)]
+        fine_scores = {r: score(r) for r in fine}
+        best = max(fine_scores, key=fine_scores.get)
+        return best, fine_scores[best]
+
     coarse = [float(r) for r in np.arange(-180.0, 180.0, 1.0) if upright(r)]
     if not coarse:
         raise GhgError("no roll keeps 12 o'clock within the window")
-    plain = {rho: score(rho) for rho in coarse}
-    best = max(plain, key=plain.get)
-    fine = [float(r) for r in best + np.arange(-2.0, 2.0001, 0.1) if upright(r)]
-    fine_scores = {rho: score(rho) for rho in fine}
-    rho = max(fine_scores, key=fine_scores.get)
     # upside down: the same coarse and fine search, on the window turned by 180 degrees
     flipped = max(coarse, key=lambda r: score(r + 180.0))
     near = [float(r) for r in flipped + np.arange(-2.0, 2.0001, 0.1) if upright(r)]
     flipped = max(near, key=lambda r: score(r + 180.0)) + 180.0
-    return RollResult(rho, fine_scores[rho], score(rho, True), score(flipped, True))
+    high_flipped = score(flipped, True)
+    if seed is not None:
+        rho = roll_for(disc, r_ref, seed)
+        return RollResult(rho, score(rho), score(rho, True), high_flipped, seed=seed)
+    plain = {rho: score(rho) for rho in coarse}
+    best = max(plain, key=plain.get)
+    rho, ncc = refine(best)
+    window = set(plain)
+
+    def at_edge(rho: float) -> bool:
+        steps = np.arange(-ROLL_EDGE, ROLL_EDGE + 0.5, 1.0)
+        return any(_wrap(rho + d) not in window for d in steps)
+
+    if not at_edge(best):
+        return RollResult(rho, ncc, score(rho, True), high_flipped)
+    # a best match at the window's edge: plain correlation still rising there follows the
+    # lighting, not the watch; a match is a peak, with lower scores on both sides
+    peaks = [
+        r
+        for r in coarse
+        if not at_edge(r) and plain[r] > plain[_wrap(r - 1)] and plain[r] >= plain[_wrap(r + 1)]
+    ]
+    if peaks:
+        other, other_ncc = refine(max(peaks, key=plain.get))
+    else:
+        other = roll_for(disc, r_ref, 0.0)
+        other_ncc = score(other)
+    inside = RollResult(other, other_ncc, score(other, True), high_flipped)
+    return RollResult(rho, ncc, score(rho, True), high_flipped, edge=True, inside=inside)
 
 
 @dataclass
@@ -399,7 +449,7 @@ def corners(affine: Affine, device) -> list[list[float]]:
 @dataclass
 class SlotResult:
     disc: Disc
-    roll: RollResult
+    roll: RollResult  # the roll steps 3-4 started from
     first: Affine  # steps 1-2
     tick: TickResult
     turn: TurnResult  # step 4
@@ -407,31 +457,68 @@ class SlotResult:
     cross_check: float | None
     corners: list[list[float]]
     flags: list[str]
+    edge: RollResult | None = None  # step 2's best, at its window's edge, when passed over
 
 
-def register_slot(images: Images, blob: Blob, device, roll_limit: float) -> SlotResult:
-    disc = dark_disc(blob, device)
-    roll = roll_search(images, blob, disc, device, roll_limit)
+@dataclass
+class _Anchored:
+    """Steps 3-4 from one roll."""
+
+    roll: RollResult
+    first: Affine
+    tick: TickResult
+    turn: TurnResult
+    final: Affine
+
+
+def _anchor(images: Images, disc: Disc, device, roll: RollResult) -> _Anchored:
     first = affine_for_roll(disc, device.dark_disc_radius, device.dark_disc_centre, roll.rho)
     tick = tick_anchor(images, first, device)
-    flags = []
+    anchored = first if tick.affine is None else tick.affine
+    turn = turn_search(images, anchored, device)
+    final = turned(anchored, turn.degrees, device.tick_ring_centre)
+    return _Anchored(roll, first, tick, turn, final)
+
+
+def register_slot(
+    images: Images, blob: Blob, device, roll_limit: float, seed: float | None = None
+) -> SlotResult:
+    disc = dark_disc(blob, device)
+    found = roll_search(images, blob, disc, device, roll_limit, seed)
+    run = _anchor(images, disc, device, found)
+    flags, edge = [], None
+    if found.inside is not None:
+        # step 2's best lies at its window's edge: steps 3-4 from inside it too, and the bezel's
+        # marks choose
+        inside = _anchor(images, disc, device, found.inside)
+        apart = abs(_wrap(twelve(run.final.A) - twelve(inside.final.A)))
+        better, worse = (inside, run) if inside.turn.ncc > run.turn.ncc else (run, inside)
+        if better is inside:
+            run, edge = inside, found
+        if apart > ROLL_AGREE:
+            where = "inside it" if better is inside else "at the edge"
+            flags.append(
+                f"the roll search's best match lay at its window's edge ({found.rho:+.1f}); from"
+                f" there and from inside it ({found.inside.rho:+.1f}) the bezel's marks put 12"
+                f" o'clock {apart:.1f}° apart, and match better {where} ({better.turn.ncc:.3f}"
+                f" against {worse.turn.ncc:.3f}): check that the arrow points to its 12 o'clock"
+            )
+    roll, first, tick, turn, final = run.roll, run.first, run.tick, run.turn, run.final
     if roll.flagged:
         flags.append(
             f"the high-pass correlation prefers it upside down ({roll.high_flipped:.3f} against"
             f" {roll.high:.3f}): check that its 12 o'clock is up"
         )
     if tick.affine is None:
-        anchored, check = first, None
+        check = None
         flags.append(f"{tick.reason}; kept the dark disc's map")
     else:
-        anchored, check = tick.affine, cross_check(first, tick.affine, device)
+        check = cross_check(first, tick.affine, device)
         if check > CROSS_LIMIT:
             flags.append(
                 f"the two anchors differ by {check:.2f} px (over {CROSS_LIMIT:g}): the ring or"
                 " the disc may have been found on something else"
             )
-    turn = turn_search(images, anchored, device)
-    final = turned(anchored, turn.degrees, device.tick_ring_centre)
     if turn.doubtful:
         flags.append(
             f"the bezel's marks fix the roll poorly (turned {turn.degrees:+.2f}°, best by"
@@ -442,7 +529,14 @@ def register_slot(images: Images, blob: Blob, device, roll_limit: float) -> Slot
             f"its 12 o'clock is at {twelve(final.A):+.1f}°, beyond the roll limit"
             f" {roll_limit:g} and {ROLL_MARGIN:g} more: check that the arrow points to it"
         )
-    return SlotResult(disc, roll, first, tick, turn, final, check, corners(final, device), flags)
+    if seed is not None and abs(_wrap(twelve(final.A) - seed)) > ROLL_AGREE:
+        flags.append(
+            f"its 12 o'clock is at {twelve(final.A):+.1f}°, its twin's at {seed:+.1f}°: check"
+            " that the arrow points to its 12 o'clock"
+        )
+    return SlotResult(
+        disc, roll, first, tick, turn, final, check, corners(final, device), flags, edge
+    )
 
 
 def register_image(
@@ -453,10 +547,13 @@ def register_image(
     background,
     content=None,
     by_hand: int = 0,
+    seeds=None,
 ):
     """Every slot of a layout image already brought to 2:1, left to right by its display's
     centre. The number of screens found must be ``watches``, or ``watches - by_hand`` when that
-    many slots are given by hand. ``content`` is as for ``find_screens``."""
+    many slots are given by hand. ``content`` is as for ``find_screens``. ``seeds``, from a twin
+    (``Twin.seeds``), are (display centre, 12 o'clock) pairs: each screen takes its roll from the
+    nearest."""
     grey = to_grey(np.asarray(image.convert("RGB")))
     blobs = find_screens(grey, content)
     if len(blobs) != watches and not (by_hand and len(blobs) == watches - by_hand):
@@ -466,7 +563,15 @@ def register_image(
             " be a separate dark blob, whole and uncovered"
         )
     images = Images(grey, reference(device, background))
-    slots = [register_slot(images, blob, device, roll_limit) for blob in blobs]
+
+    def seed(blob: Blob) -> float | None:
+        if not seeds:
+            return None
+        x, y, w, h = blob.box
+        centre = np.array([x + w / 2, y + h / 2])
+        return min(seeds, key=lambda s: float(np.linalg.norm(s[0] - centre)))[1]
+
+    slots = [register_slot(images, blob, device, roll_limit, seed(blob)) for blob in blobs]
     centre = np.asarray(device.display_centre, float)
     return sorted(slots, key=lambda slot: float(slot.final.apply([centre])[0, 0]))
 
@@ -496,11 +601,7 @@ def _margins(near: np.ndarray) -> tuple[int, int, int, int]:
     return run(rows), run(rows[::-1]), run(cols), run(cols[::-1])
 
 
-def normalise(image: Image.Image):
-    """The image brought to 2:1, evenly on both sides: trimmed where the background's margins
-    allow, padded with the background otherwise. Returns it (RGB), the background colour, and
-    the box (x0, y0, x1, y1) the model's image covers in it, padding excluded."""
-    rgb = _rgb(image)
+def _background(rgb: np.ndarray) -> tuple[int, int, int]:
     border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]).astype(int)
     background = tuple(int(v) for v in np.median(border, axis=0))
     if (np.abs(border - background) <= PLAIN_TOLERANCE).all(axis=1).mean() < PLAIN_SHARE:
@@ -508,6 +609,45 @@ def normalise(image: Image.Image):
             "the image's background is not plain: its edges must be one flat colour, as the"
             " prompt asks"
         )
+    return background
+
+
+def _framed(rgb: np.ndarray, background, frame) -> tuple[np.ndarray, tuple[int, int, int, int]]:
+    """``rgb`` cut or padded with the background to ``frame``: x0, y0 (its top-left corner in the
+    image, either may be negative) and its width, at 2:1."""
+    x0, y0, width = frame
+    height = width // 2
+    out = np.empty((height, width, 3), np.uint8)
+    out[:] = background
+    h, w = rgb.shape[:2]
+    sx0, sy0, sx1, sy1 = max(0, x0), max(0, y0), min(w, x0 + width), min(h, y0 + height)
+    if sx1 <= sx0 or sy1 <= sy0:
+        raise GhgError("the twin's frame misses the image")
+    out[sy0 - y0 : sy1 - y0, sx0 - x0 : sx1 - x0] = rgb[sy0:sy1, sx0:sx1]
+    return out, (sx0 - x0, sy0 - y0, sx1 - x0, sy1 - y0)
+
+
+def normalise(image: Image.Image, frame=None):
+    """The image brought to 2:1, evenly on both sides: trimmed where the background's margins
+    allow, padded with the background otherwise; or, given a ``frame`` (``Twin.frame``), cut or
+    padded to that. Returns it (RGB), the background colour, and the box (x0, y0, x1, y1) the
+    model's image covers in it, padding excluded."""
+    rgb = _rgb(image)
+    background = _background(rgb)
+    if frame is not None:
+        rgb, content = _framed(rgb, background, frame)
+    else:
+        rgb, content = _to_two_by_one(rgb, background)
+    out = Image.fromarray(np.ascontiguousarray(rgb))
+    if out.width < WIDTH:
+        raise GhgError(
+            f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
+            f" {WIDTH} px wide"
+        )
+    return out, background, content
+
+
+def _to_two_by_one(rgb: np.ndarray, background) -> tuple[np.ndarray, tuple[int, int, int, int]]:
     near = (np.abs(rgb.astype(int) - background) <= PLAIN_TOLERANCE).all(axis=2)
     top, bottom, left, right = _margins(near)
     height, width = near.shape
@@ -539,14 +679,72 @@ def normalise(image: Image.Image):
         rgb[:, : pad[2]] = background
         rgb[:, w - pad[3] :] = background
     h, w = rgb.shape[:2]
-    content = (pad[2], pad[0], w - pad[3], h - pad[1])
-    out = Image.fromarray(np.ascontiguousarray(rgb))
-    if out.width < WIDTH:
-        raise GhgError(
-            f"the image is {out.width}x{out.height} at 2:1; a layout must be at least"
-            f" {WIDTH} px wide"
+    return rgb, (pad[2], pad[0], w - pad[3], h - pad[1])
+
+
+TWIN_SHIFT = 10.0  # px of the source's stored image: the most a twin's screen may have moved
+
+
+class NotTwins(GhgError):
+    """An image whose screens do not line up with those of the layout it was edited from."""
+
+
+@dataclass
+class Twin:
+    """An image edited from a layout (``--made-from``), lined up with that layout's stored image
+    by their screens: a point p of the image, as given, is at ``scale`` · p + ``offset`` there."""
+
+    scale: float
+    offset: np.ndarray
+    shift: float  # the largest distance between paired screens, in the source's pixels
+    size: tuple[int, int]  # the source's stored image
+    twelves: list[tuple[np.ndarray, float]]  # each source slot's display centre and 12 o'clock
+
+    @property
+    def frame(self) -> tuple[int, int, int]:
+        """The source's framing in the image: its top-left corner and its width, at 2:1."""
+        x0, y0 = np.round(-self.offset / self.scale).astype(int)
+        return int(x0), int(y0), 2 * round(self.size[0] / self.scale / 2)
+
+    def seeds(self) -> list[tuple[np.ndarray, float]]:
+        """The source's (display centre, 12 o'clock) pairs, the centres in the image cut to
+        ``frame``."""
+        x0, y0, _ = self.frame
+        corner = np.array([x0, y0], float)
+        return [((c - self.offset) / self.scale - corner, t) for c, t in self.twelves]
+
+
+def _centres(grey: np.ndarray, device) -> np.ndarray:
+    return np.array([dark_disc(blob, device).centre for blob in find_screens(grey)]).reshape(-1, 2)
+
+
+def slot_twelve(corners) -> tuple[np.ndarray, float]:
+    """A slot's display centre and the direction of its 12 o'clock, from its corners."""
+    h = homography([(0, 0), (1, 0), (1, 1), (0, 1)], corners)
+    centre, top = apply(h, [(0.5, 0.5), (0.5, 0.0)])
+    d = top - centre
+    return centre, float(np.degrees(np.arctan2(d[0], -d[1])))
+
+
+def match_twin(image: Image.Image, source: Image.Image, corners, device) -> Twin:
+    """``image`` lined up with ``source``, the stored image of the layout it was edited from, whose
+    slots' corners are ``corners``: the scale and shift that best carry the image's screens onto
+    the source's, paired left to right. Raises ``NotTwins`` when the screens cannot be paired, or
+    one has moved more than ``TWIN_SHIFT``."""
+    p = _centres(to_grey(_rgb(image)), device)
+    q = _centres(to_grey(np.asarray(source.convert("RGB"))), device)
+    if len(p) != len(q) or len(p) < 2:
+        raise NotTwins(f"its {len(q)} screens and this image's {len(p)} do not pair up")
+    pm, qm = p.mean(axis=0), q.mean(axis=0)
+    scale = float(((p - pm) * (q - qm)).sum() / ((p - pm) ** 2).sum())
+    offset = qm - scale * pm
+    shift = float(np.linalg.norm(scale * p + offset - q, axis=1).max())
+    if not scale > 0 or shift > TWIN_SHIFT:
+        raise NotTwins(
+            f"its screens and this image's lie up to {shift:.1f} px apart (over {TWIN_SHIFT:g})"
         )
-    return out, background, content
+    twelves = [slot_twelve(c) for c in corners]
+    return Twin(scale, offset, shift, source.size, twelves)
 
 
 def stored(image: Image.Image) -> tuple[Image.Image, float]:

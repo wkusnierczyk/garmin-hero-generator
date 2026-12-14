@@ -208,7 +208,10 @@ Adds a layout from an image the model returned. It writes into `--layouts <dir>`
    image narrower than 2:1 (a 16:9 one, say) has its height trimmed where the margins allow, and
    otherwise its sides padded. An image wider than 2:1 has its width trimmed where the margins
    allow, and otherwise its top and bottom padded. The result must be at least 2000 px wide (the
-   hand fix worked at that size) and have a plain background;
+   hand fix worked at that size) and have a plain background. An image edited from another layout
+   (`--made-from`) whose screens line up with that layout's is cut or padded to that layout's
+   frame instead, so that the two are stored at the same scale (see
+   [Twins](#twins));
 2. finds the watches and, for each, the perspective mapping from the device's display to the
    screen in the image (see [Registration](#registration));
 3. writes `<dir>/<id>/` with the image, the metadata, the prompt and a preview filled with the
@@ -291,7 +294,8 @@ puts pixel centres on whole numbers. Four points define the perspective mapping 
 can be read and corrected by hand, and they are all the fill needs.
 
 `roll_limit` is the roll limit in degrees that the layout's prompt set (`register --roll`); a
-twin made with `--made-from` takes its source's unless given. Registration searches 10 degrees
+twin made with `--made-from` takes its source's unless given, and its frame and rolls too where
+its screens line up with the source's ([Twins](#twins)). Registration searches 10 degrees
 beyond it.
 
 `made_from` is `null` for a layout generated from the blank reference, and the id of the layout it
@@ -353,6 +357,23 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    the best, clamped to the same window. L is the roll limit the layout's prompt used plus 10 (the
    spike's watches reached 15.4 under a limit of 15); `--roll` gives the prompt's limit, 15 by
    default, and is stored in the layout's metadata as `roll_limit`.
+
+   **A best roll at the window's edge** (#30). On the first collection's 3-watch layouts plain
+   correlation did not peak on four slots: it rose steadily to the window's edge and settled there
+   (`3c-white` slots 1 and 2 at −31.5 and −31.7 under a window of ±30; `3a-black` slot 3 at −19.9
+   under ±20; `3b-black` slot 1 at −26.7 under ±25), about 20 to 30 degrees from the true roll, too far
+   for step 4 to bring back. That rise is the lighting, not the watch, and widening the window
+   does not help: past the edge it goes on rising (`3a-black` beyond −60) or finds another false
+   peak (`3c-white` slot 1 at −52). A match is a peak, with lower scores on both sides. So when
+   the best coarse roll lies within 2 degrees of the window's edge, steps 3–4 run twice: from it,
+   and from the best coarse peak (a roll scoring above both neighbours) at least 2 degrees inside
+   the window, refined as above, or, where there is none, from upright. The start whose step 4
+   correlation is higher wins: the bezel's marks, not the lighting, choose. When the two final 12
+   o'clock directions differ by more than 2 degrees the slot is flagged, naming both scores; when
+   they agree, the two starts confirm each other. On the four slots the inside start wins and
+   lands on the hand-corrected roll (all within 0.2 px of the committed corners); on `3a-black`
+   slots 1 and 2, whose best also lay at the edge, both starts end on the same roll. No other slot
+   of the 27 in `3*`, `4b-white` and `5d-white` has its best at the edge, so none of them changes.
 
    **Never the half turn.** The bezel's light and shade look much the same upside down: in the
    spike, plain correlation scored the upside-down roll higher on two of the four watches
@@ -429,7 +450,8 @@ o'clock direction clockwise as seen on the screen, and 0 is upright.
    still turns right on its ticks; with the whole face painted out, or only circles left (one with
    a 5 degree break, whose peak stands apart but matches almost nothing), it is flagged. Steps 2 and 3
    stay as they are: step 3's rays need a first map, and step 2's guard keeps the watch the right
-   way up, beyond step 4's ±20 degrees.
+   way up, beyond step 4's ±20 degrees. Step 4's correlation also chooses between the two starts
+   of a slot whose step 2 settled at its window's edge (step 2).
 
 **Why an affine, and why the tick ring.** A circle seen in perspective is still an exact ellipse,
 whose centre is not the projected centre of the disc; for a real camera the offset is about
@@ -465,9 +487,12 @@ format does not change.
 | the tick ring (search) | 720 rays at r_t − 5 to r_t + 4.75, 0.25 px steps; a peak 15 grey levels over the ray's median; at least 360 rays; outliers at max(1.5 px, 2 × p70), four rounds |
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
 | the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, under 0.1, at the limit, or past the roll window |
+| a best roll at the window's edge (#30) | within 2 degrees of it; steps 3–4 also from the best peak at least 2 degrees inside, or upright; the higher step 4 correlation wins; flagged when the two final 12 o'clocks differ by more than 2 degrees |
+| twins (`--made-from`, #30) | screens paired left to right, at least two, each within 10 px (the source's stored pixels) of its twin's after a least-squares scale and shift; the source's frame and each slot's 12 o'clock taken; flagged when the final 12 o'clock is more than 2 degrees from the twin's |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
-the roll, both correlations, a cross-check between the two anchors, and step 4's turn with its
+the roll (and whether it came from inside the window, past a best match at its edge, or from a
+twin), both correlations, a cross-check between the two anchors, and step 4's turn with its
 correlation. The cross-check is the
 largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
 map and under step 3's map, before step 4's turn, over 720 points round the edge (point for
@@ -488,13 +513,43 @@ screen marked for registration ([Approaches](#approaches-considered), 4) for tha
 blobs touch the edge. The first collection's 3-watch layouts (#27, 2026-12-09) were registered on
 both: on all 18 slots the display was found, its ring even in the bezel. The roll needed a hand
 correction on two of the nine white slots (`3c-white` 1 and 2) and two of the nine black ones
-(`3a-black` 3, `3b-black` 1), where the search settled at its window's edge (#30). A black twin
-must also be framed as its white one: `3a-white`'s shadows left no margin to trim, so it was
-padded to 2:1, and its black twin, which would have been trimmed, was padded the same way first.
+(`3a-black` 3, `3b-black` 1), where the search settled at its window's edge; since #30 step 2's
+edge rule finds all four, and `--made-from` takes a black twin's rolls and frame from its white
+one ([Twins](#twins)).
 
 **The check that matters** is the preview: a test card (a grid, a ring at the display's edge, the
 slot's number, an arrow to 12 o'clock) filled into every slot. A slot that is off shows as a ring
 that does not sit evenly inside the bezel. A person looks at it before the layout is committed.
+
+### Twins
+
+A black layout is made from its white twin by an edit that moves nothing (see
+[The first collection](#the-first-collection)) and registered with `--made-from`, and the white one registers better: on black the
+high-pass correlations are weaker, and two of the nine black slots of the first collection needed
+a hand correction of the roll (#30). So `register --made-from <layout>` first lines the image up
+with that layout's stored image, by their screens: each screen's dark-disc centre (step 1) in the
+image as given and in the stored image, paired left to right, and the scale and shift that carry
+one set onto the other by least squares. On the first collection's three pairs every screen lands
+within 0.5 px of its twin's (in the stored image's pixels). When the counts differ, there are fewer
+than two screens, or a screen lands more than 10 px from its twin's, the edit has moved something:
+`register` says so and frames and registers the image on its own, as before. (With two screens, a
+move along the line between them reads as a change of scale; only a move across it is caught.)
+
+Lined up, the image takes its twin's **frame**: the stored image's rectangle carried back into the
+image, its width made even, and the image cut or padded with its own background to it. Each twin
+is otherwise brought to 2:1 on its own, and the two can differ: `3a-white`'s shadows left no
+margin to trim, so it was padded to 2:1, while its black twin, with margins, would have been
+trimmed, and the pair would have been stored at scales 12.5% apart (#27, found by Codex on #33;
+then fixed by padding the black image by hand). From `3a-black.jpeg` as the model returned it,
+`register --made-from 3a-white` now gives the committed corners to within 0.11 px.
+
+Each slot then takes its **roll** from its twin's slot (the one whose display centre, carried into
+the image, lies nearest the screen): the direction of 12 o'clock through the twin's corners, and the
+roll ρ that puts the dark disc's map's 12 o'clock there (solved as in step 3), in place of step 2's
+search. Steps 3 and 4 run as usual, so a watch the edit did move or turn a little is still fitted
+on its own, and the half-turn guard still runs. A slot whose final 12 o'clock lies more than 2
+degrees from its twin's is flagged. On the first collection the final rolls stay within 0.2 degree
+of the twins' and the corners within 0.8 px of the committed ones, with no hand correction.
 
 ## Fill
 
@@ -623,6 +678,17 @@ and the layouts drawn from it are committed to this public repository and shippe
 
   This, not the synthetic layouts (whose texture matches exactly), is what tests the half-turn
   guard. A synthetic slot whose step 2 is forced 10 or 12 degrees off tests step 4.
+- **A best roll at the window's edge** (#30): a synthetic watch turned past its window (30 under a
+  window of ±20, 40 under ±15) is found at the edge, with a start inside it (the hour marks' alias,
+  or upright); a slot whose step 2 is forced to an edge 26 degrees off, with a start 3 degrees off
+  inside, ends on the true roll and is flagged; one forced 12 degrees off, with a start 5 off,
+  ends there unflagged.
+- **Twins** (#30): the same two watches on black, 1.5 times the size, in a taller frame, line up
+  with their source (scale, frame, each slot's centre and 12 o'clock), are cut to its frame and
+  register to its corners; moved across the line between them, or one of them missing, they are
+  not twins. A twin's roll is taken unsearched, and one 8 degrees off is turned back by step 4 and
+  flagged. Through the command line, a taller black twin of a 3000x1500 layout is stored with its
+  source's corners.
 
 ## Approaches considered
 
@@ -699,8 +765,9 @@ variants**, each variant on a **white and a black** background: 4 x 3 x 2 = **24
   is enough. `4b-white`, already released and in use, stays.
 - **(call)** A black layout is made from its white twin by an edit in the same model ("replace
   only the background with flat pure black; move nothing"), so the two of a pair show the same
-  arrangement. Each is registered on its own all the same, since an edit may move a watch by a
-  few pixels, with `made_from` naming its white twin. Where the edit does not hold the arrangement, the black one is generated afresh from
+  arrangement. Each watch's position is registered on its own all the same, since an edit may
+  move a watch by a few pixels; its frame and its roll come from the white twin, with `made_from`
+  naming it ([Twins](#twins), #30). Where the edit does not hold the arrangement, the black one is generated afresh from
   the white one's prompt with the background changed.
 - **Six watches at 1440x720** are small: each screen is about 150 px across in the store's
   image. Whether six still reads is for the owner's eye on the first one.

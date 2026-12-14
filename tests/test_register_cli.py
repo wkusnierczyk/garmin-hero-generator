@@ -98,7 +98,9 @@ def test_register_slot_not_clockwise(inputs, capsys):
 def test_register_made_from(inputs, capsys):
     image, prompt, layouts = inputs
     assert run(image, prompt, layouts, "--roll", "20") == 0
+    capsys.readouterr()
     assert run(image, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
+    assert "lined up with 2t-white" in capsys.readouterr().out
     twin = load_layout(layouts / "2t-black")
     assert twin.roll_limit == 20 and twin.made_from == "2t-white"
     assert run(image, prompt, layouts, "--made-from", "nope", layout_id="2t-grey") == 1
@@ -148,11 +150,15 @@ def test_register_layouts_not_a_directory(inputs, capsys):
     assert "not a directory" in capsys.readouterr().err
 
 
-def test_register_made_from_installed(inputs):
+def test_register_made_from_installed(inputs, capsys):
     image, prompt, layouts = inputs
     assert run(image, prompt, layouts, "--made-from", "4b-white", layout_id="2t-black") == 0
     twin = load_layout(layouts / "2t-black")
     assert twin.made_from == "4b-white" and twin.roll_limit == 15
+    err = capsys.readouterr().err
+    assert "registered on its own" in err
+    if not is_lfs_pointer(layouts_root() / "4b-white" / "layout.png"):
+        assert "--made-from 4b-white: its 4 screens and this image's 2 do not pair up" in err
 
 
 @pytest.mark.parametrize("roll", ["inf", "nan", "-5", "400"])
@@ -261,3 +267,23 @@ def test_register_stores_hand_corners_as_given(source, request):
     assert run(image, prompt, layouts, "--force", "--slot", f"1={text}") == 0
     stored = load_layout(layouts / "2t-white").slots[0].corners
     assert [list(corner) for corner in stored] == given
+
+
+def test_register_twin_framed_as_its_source(large, tmp_path, capsys):
+    """A black twin whose image is framed otherwise (taller, the watches 100 px lower) is cut to
+    its source's frame, so the two are stored at the same scale (#30)."""
+    from synth import make_affine
+
+    image, prompt, layouts, expected = large
+    assert run(image, prompt, layouts) == 0
+    truths = [make_affine(DEVICE, (1050, 860), 1.2, -5), make_affine(DEVICE, (1950, 840), 1.3, 8)]
+    black = tmp_path / "black.png"
+    synth_layout(DEVICE, truths, size=(3000, 1800), background="#000000").save(black)
+    capsys.readouterr()
+    assert run(black, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
+    out = capsys.readouterr().out
+    assert "lined up with 2t-white" in out and "from its twin's 12 o'clock" in out
+    layout = load_layout(layouts / "2t-black")
+    assert layout.size == (2000, 1000) and layout.background == "#000000"
+    for slot, truth in zip(layout.slots, expected, strict=True):
+        assert np.abs(np.array(slot.corners) - truth).max() < 0.5

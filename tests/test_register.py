@@ -329,3 +329,151 @@ def test_stored_keeps_a_2000_image():
     image = content((2000, 1000), (800, 300, 1200, 700))
     out, scale = reg.stored(image)
     assert out is image and scale == 1.0
+
+
+def _search(truth, limit, image=None):
+    g = grey(image or synth_layout(DEVICE, [truth]))
+    blob = reg.find_screens(g)[0]
+    disc = reg.dark_disc(blob, DEVICE)
+    images = reg.Images(g, reg.reference(DEVICE, (255, 255, 255)))
+    return reg.roll_search(images, blob, disc, DEVICE, limit), disc
+
+
+def test_roll_for():
+    disc = reg.Disc(np.array([500.0, 400.0]), 180.0, 140.0, 35.0)
+    r0, d = DEVICE.dark_disc_radius, DEVICE.dark_disc_centre
+    for degrees in (-25.0, 0.0, 7.5, 170.0):
+        rho = reg.roll_for(disc, r0, degrees)
+        assert abs(reg.twelve(reg.affine_for_roll(disc, r0, d, rho).A) - degrees) < 1e-6
+
+
+def test_roll_inside_window_is_not_at_its_edge():
+    result, _ = _search(make_affine(DEVICE, (1000, 500), 0.8, 10, 0.85, 20), 15)
+    assert not result.edge and result.inside is None
+
+
+@pytest.mark.parametrize(
+    "roll, limit, upright",
+    [
+        (30, 10, False),  # inside: the hour marks' alias, a peak 30 degrees off
+        (40, 5, True),  # no peak inside: upright
+    ],
+)
+def test_roll_at_window_edge(roll, limit, upright):
+    """The watch turned past the window (#30): the best roll in it lies at its edge, and comes
+    with a start inside it."""
+    result, disc = _search(make_affine(DEVICE, (1000, 500), 0.8, roll, 0.85, 20), limit)
+    r0, d = DEVICE.dark_disc_radius, DEVICE.dark_disc_centre
+    window = limit + reg.ROLL_MARGIN
+    edge = reg.twelve(reg.affine_for_roll(disc, r0, d, result.rho).A)
+    inside = reg.twelve(reg.affine_for_roll(disc, r0, d, result.inside.rho).A)
+    assert result.edge and abs(edge - window) < reg.ROLL_EDGE + 0.5
+    assert abs(inside) < window - reg.ROLL_EDGE
+    assert (abs(inside) < 1e-6) == upright
+    assert result.inside.high_flipped == result.high_flipped
+
+
+def _edge_result(truth_roll, edge_off, inside_off):
+    """A roll search that settled ``edge_off`` degrees from the truth at its window's edge, with
+    a start ``inside_off`` from it inside."""
+
+    def search(images, blob, disc, device, roll_limit, seed=None):
+        r0 = device.dark_disc_radius
+
+        def at(off):
+            return reg.RollResult(reg.roll_for(disc, r0, truth_roll + off), 0.5, 0.2, 0.1)
+
+        inside = at(inside_off)
+        found = at(edge_off)
+        return reg.RollResult(found.rho, 0.5, 0.2, 0.1, edge=True, inside=inside)
+
+    return search
+
+
+@pytest.mark.parametrize(
+    "edge_off, inside_off, taken, flagged",
+    [
+        (26, 3, "inside", True),  # step 4 cannot reach the truth from the edge (#30)
+        (-12, 5, None, False),  # both reach it: no doubt
+    ],
+)
+def test_edge_and_inside_choose_by_the_marks(monkeypatch, edge_off, inside_off, taken, flagged):
+    truth = make_affine(DEVICE, (1000, 500), 0.8, -4, 0.85, 20)
+    monkeypatch.setattr(reg, "roll_search", _edge_result(-4, edge_off, inside_off))
+    (slot,) = reg.register_image(synth_layout(DEVICE, [truth]), DEVICE, 1, 15, (255, 255, 255))
+    assert abs(reg.twelve(slot.final.A) + 4) < 0.3
+    assert np.abs(np.array(slot.corners) - true_corners(DEVICE, truth)).max() < 1
+    if taken == "inside":
+        assert slot.edge is not None and slot.roll is not slot.edge
+    assert any("window's edge" in flag for flag in slot.flags) == flagged
+    if not flagged:
+        assert slot.flags == []
+
+
+@pytest.mark.parametrize("seed_off, flagged", [(0.0, False), (8.0, True)])
+def test_seeded_roll(seed_off, flagged):
+    """A twin's 12 o'clock is taken unsearched; step 4 still has the last word, and a final roll
+    far from the twin's is flagged."""
+    truth = make_affine(DEVICE, (1000, 500), 0.8, 6, 0.85, 20)
+    centre = truth.apply([DEVICE.display_centre])[0]
+    seeds = [(centre + 5, 6 + seed_off), (centre + 800, -40.0)]
+    image = synth_layout(DEVICE, [truth])
+    (slot,) = reg.register_image(image, DEVICE, 1, 15, (255, 255, 255), seeds=seeds)
+    assert slot.roll.seed == 6 + seed_off and not slot.roll.edge
+    assert abs(reg.twelve(slot.first.A) - (6 + seed_off)) < 1e-6
+    assert abs(reg.twelve(slot.final.A) - 6) < 0.3
+    assert any("its twin's" in flag for flag in slot.flags) == flagged
+
+
+def _twins(shift=(0, 0)):
+    """A source layout (2000x1000) and its twin, the same two watches on black, 1.5 times the
+    size, with the source's frame at (30, 100) in a 3100x1700 image; ``shift`` moves the twin's
+    second watch."""
+    truths = two_touching(rolls=(-12, 9))
+    source = synth_layout(DEVICE, truths)
+    corners = [true_corners(DEVICE, t) for t in truths]
+    moved = []
+    for k, t in enumerate(truths):
+        offset = np.array([30.0, 100.0]) + (shift if k else (0, 0))
+        moved.append(reg.Affine(1.5 * t.A, 1.5 * t.t + offset))
+    twin = synth_layout(DEVICE, moved, size=(3100, 1700), background="#000000")
+    return source, corners, twin, moved
+
+
+def test_match_twin_frames_as_the_source():
+    source, corners, image, moved = _twins()
+    twin = reg.match_twin(image, source, corners, DEVICE)
+    assert abs(twin.scale - 1 / 1.5) < 1e-3 and twin.shift < 1
+    assert twin.frame == (30, 100, 3000)
+    framed, background, content = reg.normalise(image, twin.frame)
+    assert framed.size == (3000, 1500) and background == (0, 0, 0)
+    assert content == (0, 0, 3000, 1500)
+    for (centre, twelve), truth, c in zip(twin.seeds(), moved, corners, strict=True):
+        expected = truth.apply([DEVICE.display_centre])[0] - (30, 100)
+        assert np.abs(centre - expected).max() < 1
+        assert abs(twelve - reg.slot_twelve(c)[1]) < 1e-6
+    slots = reg.register_image(framed, DEVICE, 2, 15, (0, 0, 0), content, seeds=twin.seeds())
+    for slot, c in zip(slots, corners, strict=True):
+        assert np.abs(np.array(slot.corners) / 1.5 - c).max() < 1
+
+
+def test_normalise_frame_pads():
+    """A frame reaching past the image is padded with the background, as the source was."""
+    image = content((2400, 1350), (1000, 175, 1400, 1175))
+    out, _, box = reg.normalise(image, (-100, -200, 2600))
+    assert out.size == (2600, 1300) and box == (100, 200, 2500, 1300)
+    assert (np.asarray(out)[:200] == 255).all()
+
+
+@pytest.mark.parametrize(
+    "shift, watches, message",
+    # two screens: a move along the line between them reads as a change of scale, so across it
+    [((0, 60), 2, "apart"), ((0, 0), 1, "do not pair up")],
+)
+def test_not_twins(shift, watches, message):
+    source, corners, image, _ = _twins(shift)
+    if watches == 1:
+        source = synth_layout(DEVICE, two_touching()[:1])
+        corners = corners[:1]
+    with pytest.raises(reg.NotTwins, match=message):
+        reg.match_twin(image, source, corners, DEVICE)

@@ -26,6 +26,7 @@ from .layouts import (
     get_layout,
     layouts_root,
     load_layout,
+    open_layout_image,
     open_lfs_checked,
     write_layout,
 )
@@ -487,9 +488,17 @@ def _report(k: int, slot, hand: bool) -> str:
     if hand:
         return f"slot {k}: corners given by hand"
     disc, roll, tick = slot.disc, slot.roll, slot.tick
+    if roll.seed is not None:
+        where = f" from its twin's 12 o'clock, {roll.seed:+.1f}°"
+    elif slot.edge is not None:
+        where = f" inside the window, not {slot.edge.rho:+.1f} at its edge"
+    elif roll.edge:
+        where = " at the window's edge"
+    else:
+        where = ""
     text = (
         f"slot {k}: dark disc {disc.points} points, median {disc.residual:.2f} px;"
-        f" roll {roll.rho:+.1f} (correlation {roll.ncc:.3f}; high-pass {roll.high:.3f},"
+        f" roll {roll.rho:+.1f}{where} (correlation {roll.ncc:.3f}; high-pass {roll.high:.3f},"
         f" upside down {roll.high_flipped:.3f}); tick ring on {tick.rays} of 720 rays"
     )
     if tick.affine is not None:
@@ -507,8 +516,8 @@ def _report(k: int, slot, hand: bool) -> str:
 MAX_ROLL = 170.0  # so that the searched window, 10 more, stays within a half turn
 
 
-def _made_from(layout_id: str, root: Path, device) -> float:
-    """The source layout's roll limit, looked up in ``root`` and then among the installed ones."""
+def _made_from(layout_id: str, root: Path, device):
+    """The source layout, looked up in ``root`` and then among the installed ones."""
     for place in (root, layouts_root()):
         if (place / layout_id / "layout.json").exists():
             source = get_layout(layout_id, place)
@@ -516,8 +525,25 @@ def _made_from(layout_id: str, root: Path, device) -> float:
                 raise GhgError(
                     f"--made-from {layout_id} shows {source.device}, not {device.id} (--device)"
                 )
-            return source.roll_limit
+            return source
     raise GhgError(f"--made-from: no layout {layout_id!r} in {root} or among the installed ones")
+
+
+def _twin(reg, image, source, device):
+    """The image lined up with the layout it was edited from, or None (with a warning) when its
+    screens do not line up with that layout's."""
+    try:
+        twin = reg.match_twin(
+            image, open_layout_image(source), [slot.corners for slot in source.slots], device
+        )
+    except GhgError as error:
+        warn(f"--made-from {source.id}: {error}; framed and registered on its own")
+        return None
+    print(
+        f"lined up with {source.id}, its screens within {twin.shift:.1f} px: framed as it,"
+        " each roll taken from its slot"
+    )
+    return twin
 
 
 def _centre_x(corners) -> float:
@@ -581,10 +607,9 @@ def cmd_register(args: argparse.Namespace) -> int:
     if (target / "layout.json").exists() and not args.force:
         raise GhgError(f"{target} exists; pass --force to replace it")
     roll_limit = DEFAULT_ROLL if args.roll is None else args.roll
-    if args.made_from and args.roll is None:
-        roll_limit = _made_from(args.made_from, root, device)
-    elif args.made_from:
-        _made_from(args.made_from, root, device)
+    source = _made_from(args.made_from, root, device) if args.made_from else None
+    if source is not None and args.roll is None:
+        roll_limit = source.roll_limit
     hand = _hand_slots(args.slot or [], args.watches)
     try:
         prompt = Path(args.prompt_file).read_text(encoding="utf-8")
@@ -593,7 +618,8 @@ def cmd_register(args: argparse.Namespace) -> int:
     if not prompt.strip():
         raise GhgError(f"the prompt {args.prompt_file} is empty")
     with open_lfs_checked(Path(args.image)) as image:
-        full, background, content = reg.normalise(image)
+        twin = _twin(reg, image, source, device) if source is not None else None
+        full, background, content = reg.normalise(image, twin.frame if twin else None)
     layout_image, scale = reg.stored(full)
     width, height = layout_image.size
     # Registration runs at full size; --slot corners are read off the stored image, and are
@@ -602,7 +628,14 @@ def cmd_register(args: argparse.Namespace) -> int:
     given = {id(full_hand[k]): hand[k] for k in hand}
     hand = full_hand
     slots = reg.register_image(
-        full, device, args.watches, roll_limit, background, content, len(hand)
+        full,
+        device,
+        args.watches,
+        roll_limit,
+        background,
+        content,
+        len(hand),
+        twin.seeds() if twin else None,
     )
     rows = _arrange(slots, hand, args.watches)
     by_hand = [slot is None or c is not slot.corners for c, slot in rows]
