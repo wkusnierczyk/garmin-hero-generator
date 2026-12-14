@@ -33,12 +33,14 @@ package, so a version's layouts are the ones it was released with; the
 [releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
 
 The next release's work, while it is under way, is on a branch `dev-<version>` (`main` holds the
-releases). It installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
+releases; the [branches](https://github.com/wkusnierczyk/garmin-hero-generator/branches) show
+which, if any, is open). It installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
 (`git lfs install`), since the layouts' images are stored in it; without it the install carries
-pointer files in their place and `ghg generate` says so. `--force` replaces an existing install:
+pointer files in their place and `ghg generate` says so. `--force` replaces an existing install;
+put the branch's version in place of `<version>`:
 
 ```bash
-pipx install --force 'git+https://github.com/wkusnierczyk/garmin-hero-generator@dev-0.2.0'
+pipx install --force 'git+https://github.com/wkusnierczyk/garmin-hero-generator@dev-<version>'
 ```
 
 ## Use
@@ -76,7 +78,7 @@ right and not overlapping, and the preview (the layout filled with test cards) u
 ghg check          # every installed layout
 ```
 
-`--layouts DIR` points `list`, `show`, `generate` and `check` at a directory of layouts other than
+`--layouts DIR` points `list`, `show`, `generate`, `check` and `prompt` at a directory of layouts other than
 the installed ones.
 
 ## Add a layout
@@ -108,9 +110,10 @@ those rules win.
 | `--device ID` | the only one | the watch the reference render shows |
 
 `ghg prompt --presets` lists the layouts that come with their prompt, and `ghg prompt --preset
-4b-white` prints the one a layout was made with, unchanged, to make another like it; for a layout
-made by editing another (a black twin of a white one), it names that layout's image as the one to
-attach.
+4b-white` prints the layout's stored prompt, the one it was made with (with a later fix to the
+template where that fix bears on its arrangement, as for `5d-white`), to make another like it; for
+a layout made by editing another (a black twin of a white one), it names that layout's image as the
+one to attach.
 
 The image to attach is the device's blank render, flattened onto the background the layout is to
 have:
