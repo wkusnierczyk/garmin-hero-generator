@@ -33,12 +33,14 @@ package, so a version's layouts are the ones it was released with; the
 [releases](https://github.com/wkusnierczyk/garmin-hero-generator/releases) list what each added.
 
 The next release's work, while it is under way, is on a branch `dev-<version>` (`main` holds the
-releases). It installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
+releases; the [branches](https://github.com/wkusnierczyk/garmin-hero-generator/branches) show
+which is open). It installs from GitHub, with [Git LFS](https://git-lfs.com) set up first
 (`git lfs install`), since the layouts' images are stored in it; without it the install carries
-pointer files in their place and `ghg generate` says so. `--force` replaces an existing install:
+pointer files in their place and `ghg generate` says so. `--force` replaces an existing install;
+put the branch's version in place of `<version>`:
 
 ```bash
-pipx install --force 'git+https://github.com/wkusnierczyk/garmin-hero-generator@dev-0.2.0'
+pipx install --force 'git+https://github.com/wkusnierczyk/garmin-hero-generator@dev-<version>'
 ```
 
 ## Use
