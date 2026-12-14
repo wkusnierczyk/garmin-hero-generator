@@ -161,8 +161,12 @@ The rotation limits accept 0 to 170 for the roll (as `ghg register`'s `--roll`) 
 the pitch and yaw; the size ratio 1 to 10, the overlap 0 to 99, the margin 0 to 20. With every
 rotation at 0 the prompt asks for watches square to the camera. It asks to see the case's side
 wall, and for most watches to show case depth, only where the pitch or yaw limit is 20° or more,
-naming those axes; below that the watches stay nearly face-on. A margin of 0 lets a watch touch
-the picture area's edge. One watch has no overlap or size rule, and the prompt speaks of it in
+naming those axes; below that the watches stay nearly face-on. With that depth it also asks that
+no watch be left square to the camera, and checks that none is a flat front-on picture, each
+unless the arrangement asks for one (as variant `d`'s centre watch, facing forward); a screen is
+an ellipse save on a watch that faces the camera squarely. The rules yield in their own words,
+since the conflict order puts the arrangement last (#35). A margin of 0 lets a watch touch the
+picture area's edge. One watch has no overlap or size rule, and the prompt speaks of it in
 the singular. A canvas other than 2:1 makes the prompt name a
 *picture area*, the central band of the canvas that is 2:1 (the middle 89% of a 16:9 canvas's
 height, 75% of a 3:2's), and keep every case and screen inside it; standard error then reminds the
@@ -187,7 +191,9 @@ options (the canvas, the limits, their checks, the order of precedence) are buil
 The template descends from the family's hero prompt (`playbook/reference/hero-prompt.md`), with
 everything about screen content replaced by the blank-screen rule.
 
-`ghg prompt --preset <layout>` prints the prompt a stored layout was made with, unchanged, and
+`ghg prompt --preset <layout>` prints the prompt a stored layout was made with, unchanged, save
+where a later fix to the template bears on that layout's arrangement: then it is the same prompt
+with the fix, so that it can be run again (`5d-white`'s, by #35), and
 `ghg prompt --presets` lists the layouts that have one. On standard error the command names what
 to attach: the device's blank reference render on the prompt's background, with the
 `ghg reference` command that writes it, for a layout generated afresh, or, for a layout
