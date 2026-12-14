@@ -1,0 +1,17 @@
+{
+  "id": "5d-white",
+  "description": "five in a row, the larger centre one facing forward, two smaller each side turned slightly outwards",
+  "device": "epix2pro47mm",
+  "size": [2000, 1000],
+  "background": "#ffffff",
+  "source": {"model": "Nano Banana 3", "date": "2026-12-14"},
+  "made_from": null,
+  "roll_limit": 5,
+  "slots": [
+    {"corners": [[74.82, 388.28], [273.58, 389.11], [257.93, 615.39], [59.17, 614.55]], "note": "outer left, the smallest"},
+    {"corners": [[399.02, 355.06], [649.01, 355.9], [633.19, 638.31], [383.21, 637.47]], "note": "inner left"},
+    {"corners": [[819.47, 325.57], [1180.81, 325.53], [1180.79, 691.02], [819.45, 691.06]], "note": "centre, the largest"},
+    {"corners": [[1351.8, 355.74], [1601.52, 355.08], [1617.42, 637.53], [1367.71, 638.2]], "note": "inner right"},
+    {"corners": [[1727.74, 388.77], [1926.34, 388.36], [1941.45, 614.84], [1742.86, 615.25]], "note": "outer right, the smallest"}
+  ]
+}
