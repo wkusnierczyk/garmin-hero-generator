@@ -512,7 +512,9 @@ def _report(k: int, slot, hand: bool, shape=None, twin_id: str = "") -> str:
         f" best by {turn.gap:.3f})"
     )
     if shape is not None:
-        text = f"{text}; corners within {shape.distance:.1f} px of {twin_id}'s"
+        text = (
+            f"{text}; corners up to {shape.distance:.1f} px from {twin_id}'s slot {shape.twin + 1}"
+        )
     return text
 
 
@@ -520,24 +522,28 @@ def _twin_warning(k: int, shape, twin_id: str, limit: float) -> str:
     """A slot whose corners stray from its twin's, with its twin's corners as a ``--slot`` value."""
     value = ",".join(f"{round(float(v), 2):g}" for v in shape.suggestion.ravel())
     if shape.shift is None:
-        how = "as they are (no other slot is within it)"
+        how = f"as they are (no other slot lies within {limit:g} px of its twin's)"
     else:
         dx, dy = shape.shift
         how = f"shifted by the other slots' mean offset ({dx:+.2f}, {dy:+.2f} px)"
     return (
-        f"slot {k}: its corners are up to {shape.distance:.1f} px from {twin_id}'s (over"
-        f" {limit:g}): check its preview, or take its twin's corners, {how}, with --slot"
+        f"slot {k}: its corners are up to {shape.distance:.1f} px from {twin_id}'s slot"
+        f" {shape.twin + 1} (over {limit:g}): check its preview, or take its twin's corners, {how}, with --slot"
         f" {k}={value}"
     )
 
 
 def _twin_shapes(reg, twin, source, corners: list, by_hand: list, scale: float) -> list:
     """Each slot's corners against its twin's, both in the stored image, or Nones when the image
-    was not lined up with its source or their slots do not pair up by number."""
-    if twin is None or len(source.slots) != len(corners):
+    was not lined up with its source, or (saying so) its slots do not pair up with the source's."""
+    if twin is None:
         return [None] * len(corners)
     twins = [twin.in_frame(slot.corners) * scale for slot in source.slots]
-    return reg.compare_twins(corners, twins, {k for k, hand in enumerate(by_hand) if hand})
+    try:
+        return reg.compare_twins(corners, twins, {k for k, hand in enumerate(by_hand) if hand})
+    except reg.NotPaired as error:
+        note(f"corners not compared with {source.id}'s: {error}")
+        return [None] * len(corners)
 
 
 MAX_ROLL = 170.0  # so that the searched window, 10 more, stays within a half turn

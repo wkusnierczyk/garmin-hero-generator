@@ -165,16 +165,16 @@ otherwise it warns and registers the image on its own. An existing layout is rep
 `--force`.
 
 It prints, for each slot, how well the screen's ellipses fitted, the roll it found (and where from:
-inside the search window, past a best match at its edge, or a twin), how far the
-two estimates of the display (the dark disc's and the drawn tick ring's) agree, and how far the
-bezel's ticks and lettering turned the roll at the end, and, for a twin, how far its corners lie
-from its twin's. A slot it doubts is named in a warning; a twin's slot more than 10 px from its
-twin's is offered the twin's corners as a ready `--slot` value. **Look at the preview** before committing a layout: each test card's green ring
-should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A slot that is off, or
-a screen it did not find, can be given by hand, its four corners read off the written `layout.png`,
-clockwise from the top left: `--slot 2=x1,y1,x2,y2,x3,y3,x4,y4`, numbered by its place from the
-left. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a starting point, to edit by
-hand; `--force` keeps the notes and the date of the layout it replaces.
+inside the search window, past a best match at its edge, or a twin), how far the two estimates of
+the display (the dark disc's and the drawn tick ring's) agree, how far the bezel's ticks and
+lettering turned the roll at the end, and, for a twin, how far its corners lie from its twin's. A
+slot it doubts is named in a warning; a twin's slot more than 10 px from its twin's is offered the
+twin's corners as a ready `--slot` value. **Look at the preview** before committing a layout: each
+test card's green ring should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A
+slot that is off, or a screen it did not find, can be given by hand, its four corners read off the
+written `layout.png`, clockwise from the top left: `--slot 2=x1,y1,x2,y2,x3,y3,x4,y4`, numbered by
+its place from the left. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a
+starting point, to edit by hand; `--force` keeps the notes and the date of the layout it replaces.
 
 ## Licence
 

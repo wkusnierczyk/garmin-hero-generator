@@ -508,6 +508,7 @@ def test_twin_shapes_within():
     corners, twins = _slots([(3, 4), (-6, 0), (0, 0)], skewed=2, skew=(10, 0))
     shapes = reg.compare_twins(corners, twins)
     assert [round(s.distance, 6) for s in shapes] == [5, 6, 10]
+    assert [s.twin for s in shapes] == [0, 1, 2]
     assert not any(s.flagged or s.suggestion is not None for s in shapes)
 
 
@@ -534,6 +535,30 @@ def test_twin_shape_shift_skips_strays_and_hand_slots():
     first, second, third = reg.compare_twins(corners, twins, skip={1})
     assert first.flagged and third.flagged and first.shift is None and third.shift is None
     assert np.allclose(first.suggestion, twins[0]) and np.allclose(third.suggestion, twins[2])
+
+
+def test_twins_paired_by_position():
+    """Two watches one above the other, at nearly the same x, may sort either way in the two
+    layouts: each slot is paired with the twin's slot nearest it, not the one with its number, and
+    its suggestion is numbered by its own place (Codex and Claude, PR #48)."""
+    upper, lower = SQUARE + (950, 100), SQUARE + (951, 400)
+    corners = [upper + (1, 1), lower + (40, 0)]
+    first, second = reg.compare_twins(corners, [lower, upper])
+    assert first.twin == 1 and not first.flagged and abs(first.distance - np.sqrt(2)) < 1e-9
+    assert second.twin == 0 and second.flagged and np.allclose(second.suggestion, lower + (1, 1))
+
+
+def test_twins_not_paired():
+    """Slots that do not pair one to one with the twin's are not compared, and say why."""
+    corners, twins = _slots([(0, 0), (0, 0), (0, 0)])
+    with pytest.raises(reg.NotPaired, match="it has 2 slots, this layout 3"):
+        reg.compare_twins(corners, twins[:2])
+    crowded = [corners[0], corners[0] + (20, 0), corners[2]]
+    with pytest.raises(reg.NotPaired, match="slots 1 and 2 both lie nearest its slot 1"):
+        reg.compare_twins(crowded, twins)
+    # a slot given by hand is not paired, so it crowds no other
+    shapes = reg.compare_twins(crowded, twins, skip={1})
+    assert shapes[1] is None and [shapes[0].twin, shapes[2].twin] == [0, 2]
 
 
 def test_normalise_frame_pads():

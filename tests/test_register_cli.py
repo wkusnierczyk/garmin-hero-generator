@@ -283,7 +283,8 @@ def test_register_twin_framed_as_its_source(large, tmp_path, capsys):
     assert run(black, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
     out, err = capsys.readouterr()
     assert "lined up with 2t-white" in out and "from its twin's 12 o'clock" in out
-    assert out.count("of 2t-white's") == 2 and "corners are up to" not in err
+    assert "from 2t-white's slot 1" in out and "from 2t-white's slot 2" in out
+    assert "corners are up to" not in err and "not compared" not in err
     layout = load_layout(layouts / "2t-black")
     assert layout.size == (2000, 1000) and layout.background == "#000000"
     for slot, truth in zip(layout.slots, expected, strict=True):
@@ -328,7 +329,7 @@ def test_register_twin_slot_off_its_twin(large, tmp_path, capsys):
     assert run(black, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
     out, err = capsys.readouterr()
     assert "slot 1: its corners" not in err
-    assert "slot 2: its corners are up to 15." in err and "from 2t-white's (over 10)" in err
+    assert "slot 2: its corners are up to 15." in err and "from 2t-white's slot 2 (over 10)" in err
     assert "shifted by the other slots' mean offset" in err
     value = err.split("--slot 2=")[1].split()[0]
     suggested = np.array([float(v) for v in value.split(",")]).reshape(4, 2)
@@ -349,3 +350,25 @@ def test_register_twin_slot_off_its_twin(large, tmp_path, capsys):
     )
     out, err = capsys.readouterr()
     assert "slot 2: corners given by hand" in out and "corners are up to" not in err
+
+
+def test_register_twin_paired_when_hand_slot_renumbers(large, tmp_path, capsys):
+    """Corners given by hand that renumber the slots do not pair a slot with the wrong twin: the
+    watch that becomes slot 1 is compared with its twin's slot 2 (Claude, PR #48)."""
+    from synth import make_affine
+
+    image, prompt, layouts, _ = large
+    assert run(image, prompt, layouts) == 0
+    truths = [make_affine(DEVICE, (1050, 860), 1.2, -5), make_affine(DEVICE, (1950, 840), 1.3, 8)]
+    black = tmp_path / "black.png"
+    synth_layout(DEVICE, truths, size=(3000, 1800), background="#000000").save(black)
+    capsys.readouterr()
+    far_right = "1700,360,1900,360,1900,560,1700,560"
+    args = ["--made-from", "2t-white", "--slot", f"1={far_right}"]
+    assert run(black, prompt, layouts, *args, layout_id="2t-black") == 0
+    out, err = capsys.readouterr()
+    assert "renumbered" in err and "corners are up to" not in err and "not compared" not in err
+    line = next(line for line in out.splitlines() if line.startswith("slot 1:"))
+    distance = float(line.split("corners up to ")[1].split(" px")[0])
+    assert line.endswith("from 2t-white's slot 2") and distance < 1
+    assert "slot 2: corners given by hand" in out
