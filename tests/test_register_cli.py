@@ -281,8 +281,9 @@ def test_register_twin_framed_as_its_source(large, tmp_path, capsys):
     synth_layout(DEVICE, truths, size=(3000, 1800), background="#000000").save(black)
     capsys.readouterr()
     assert run(black, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
-    out = capsys.readouterr().out
+    out, err = capsys.readouterr()
     assert "lined up with 2t-white" in out and "from its twin's 12 o'clock" in out
+    assert out.count("of 2t-white's") == 2 and "corners are up to" not in err
     layout = load_layout(layouts / "2t-black")
     assert layout.size == (2000, 1000) and layout.background == "#000000"
     for slot, truth in zip(layout.slots, expected, strict=True):
@@ -305,3 +306,46 @@ def test_register_twin_too_narrow_registers_on_its_own(inputs, tmp_path, capsys)
     assert "--made-from 2t-white: its frame here would be 1996x998" in err
     assert "registered on its own" in err
     assert load_layout(layouts / "2t-black").size == (2000, 1000)
+
+
+def test_register_twin_slot_off_its_twin(large, tmp_path, capsys):
+    """A slot whose corners lie more than 10 px from its twin's is flagged, with its twin's corners,
+    shifted by the other slot's offset, as a --slot value (#43). The twin's slot 2 is moved 15 px
+    right, as if the black one had come out skewed."""
+    from synth import make_affine
+
+    image, prompt, layouts, _ = large
+    assert run(image, prompt, layouts) == 0
+    path = layouts / "2t-white" / "layout.json"
+    data = json.loads(path.read_text())
+    moved = [[round(x + 15, 2), y] for x, y in data["slots"][1]["corners"]]
+    data["slots"][1]["corners"] = moved
+    path.write_text(json.dumps(data))
+    truths = [make_affine(DEVICE, (1050, 860), 1.2, -5), make_affine(DEVICE, (1950, 840), 1.3, 8)]
+    black = tmp_path / "black.png"
+    synth_layout(DEVICE, truths, size=(3000, 1800), background="#000000").save(black)
+    capsys.readouterr()
+    assert run(black, prompt, layouts, "--made-from", "2t-white", layout_id="2t-black") == 0
+    out, err = capsys.readouterr()
+    assert "slot 1: its corners" not in err
+    assert "slot 2: its corners are up to 15." in err and "from 2t-white's (over 10)" in err
+    assert "shifted by the other slots' mean offset" in err
+    value = err.split("--slot 2=")[1].split()[0]
+    suggested = np.array([float(v) for v in value.split(",")]).reshape(4, 2)
+    assert np.abs(suggested - moved).max() < 0.5
+    assert (
+        run(
+            black,
+            prompt,
+            layouts,
+            "--made-from",
+            "2t-white",
+            "--force",
+            "--slot",
+            f"2={value}",
+            layout_id="2t-black",
+        )
+        == 0
+    )
+    out, err = capsys.readouterr()
+    assert "slot 2: corners given by hand" in out and "corners are up to" not in err

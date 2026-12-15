@@ -480,9 +480,60 @@ def test_match_twin_frames_as_the_source():
         expected = truth.apply([DEVICE.display_centre])[0] - (30, 100)
         assert np.abs(centre - expected).max() < 1
         assert abs(twelve - reg.slot_twelve(c)[1]) < 1e-6
+    for truth, c in zip(moved, corners, strict=True):
+        expected = true_corners(DEVICE, truth) - (30, 100)
+        assert np.abs(twin.in_frame(c) - expected).max() < 1
     slots = reg.register_image(framed, DEVICE, 2, 15, (0, 0, 0), content, seeds=twin.seeds())
     for slot, c in zip(slots, corners, strict=True):
         assert np.abs(np.array(slot.corners) / 1.5 - c).max() < 1
+
+
+SQUARE = np.array([[0, 0], [100, 0], [100, 100], [0, 100]], float)
+
+
+def _slots(offsets, skewed=None, skew=(0, 0)):
+    """Three twin slots 300 px apart and the image's, each moved by its offset; ``skewed``'s
+    third corner moved by ``skew`` more."""
+    twins = [SQUARE + (300 * k, 0) for k in range(3)]
+    corners = [t + o for t, o in zip(twins, offsets, strict=True)]
+    if skewed is not None:
+        corners[skewed] = corners[skewed].copy()
+        corners[skewed][2] += skew
+    return corners, twins
+
+
+def test_twin_shapes_within():
+    """Slots within ``TWIN_SHAPE`` of their twins' (an edit that moved them a little) pass, each
+    with its largest corner distance (#43)."""
+    corners, twins = _slots([(3, 4), (-6, 0), (0, 0)], skewed=2, skew=(10, 0))
+    shapes = reg.compare_twins(corners, twins)
+    assert [round(s.distance, 6) for s in shapes] == [5, 6, 10]
+    assert not any(s.flagged or s.suggestion is not None for s in shapes)
+
+
+def test_twin_shape_beyond():
+    """A slot whose corner strays more than ``TWIN_SHAPE`` from its twin's is flagged, and offered
+    its twin's corners shifted by the mean offset of the other slots (#43)."""
+    corners, twins = _slots([(1, 2), (3, 0), (2, 1)], skewed=1, skew=(30, -40))
+    first, second, third = reg.compare_twins(corners, twins)
+    assert not first.flagged and not third.flagged
+    assert second.flagged and abs(second.distance - np.hypot(33, -40)) < 1e-9
+    assert np.allclose(second.shift, (1.5, 1.5))
+    assert np.allclose(second.suggestion, twins[1] + (1.5, 1.5))
+
+
+def test_twin_shape_shift_skips_strays_and_hand_slots():
+    """The shift is taken only from slots within ``TWIN_SHAPE`` and not given by hand; with none,
+    the twin's corners are offered as they are (#43)."""
+    corners, twins = _slots([(2, 0), (0, 0), (20, 0)])
+    first, second, third = reg.compare_twins(corners, twins, skip={0})
+    assert first is None and not second.flagged
+    assert third.flagged and np.allclose(third.shift, (0, 0))
+    assert np.allclose(third.suggestion, twins[2])
+    corners, twins = _slots([(20, 0), (0, 0), (0, 30)])
+    first, second, third = reg.compare_twins(corners, twins, skip={1})
+    assert first.flagged and third.flagged and first.shift is None and third.shift is None
+    assert np.allclose(first.suggestion, twins[0]) and np.allclose(third.suggestion, twins[2])
 
 
 def test_normalise_frame_pads():

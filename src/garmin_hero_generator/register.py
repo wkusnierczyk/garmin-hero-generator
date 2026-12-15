@@ -716,12 +716,15 @@ class Twin:
         x0, y0 = np.round(-self.offset / self.scale).astype(int)
         return int(x0), int(y0), 2 * round(self.size[0] / self.scale / 2)
 
+    def in_frame(self, points) -> np.ndarray:
+        """Points of the source's stored image, carried into the image cut to ``frame``."""
+        x0, y0, _ = self.frame
+        return (np.asarray(points, float) - self.offset) / self.scale - np.array([x0, y0], float)
+
     def seeds(self) -> list[tuple[np.ndarray, float]]:
         """The source's (display centre, 12 o'clock) pairs, the centres in the image cut to
         ``frame``."""
-        x0, y0, _ = self.frame
-        corner = np.array([x0, y0], float)
-        return [((c - self.offset) / self.scale - corner, t) for c, t in self.twelves]
+        return [(self.in_frame(c), t) for c, t in self.twelves]
 
 
 def _screens(grey: np.ndarray, device) -> tuple[np.ndarray, list[tuple[int, int, int, int]]]:
@@ -772,6 +775,45 @@ def match_twin(image: Image.Image, source: Image.Image, corners, device) -> Twin
         if not (x > x0 and y > y0 and x + bw < x0 + width and y + bh < y0 + height):
             raise NotTwins(f"its frame here would cut screen {k} from the left")
     return twin
+
+
+TWIN_SHAPE = 10.0  # px of the stored image: the farthest a corner may lie from its twin's
+
+
+@dataclass
+class TwinShape:
+    """A slot's corners against its twin's slot's, in the same (the stored image's) pixels."""
+
+    distance: float  # the largest distance between a corner and its twin's
+    flagged: bool = False  # over ``TWIN_SHAPE``
+    suggestion: np.ndarray | None = None  # flagged: the twin's corners, shifted by ``shift``
+    shift: np.ndarray | None = None  # the other slots' mean offset; None when none was within
+
+
+def compare_twins(corners, twins, skip=()) -> list[TwinShape | None]:
+    """Each slot's corners against its twin's slot's (``twins``, carried into the same pixels),
+    paired by number, left to right; None for a slot numbered (from 0) in ``skip``, one given by
+    hand. A slot whose corners lie more than ``TWIN_SHAPE`` from its twin's is flagged, and offered
+    its twin's corners shifted by the mean offset, corner for corner, of the other slots within
+    it (those slots' edit moved them that much), or as they are when no other slot is within."""
+    corners = [np.asarray(c, float) for c in corners]
+    twins = [np.asarray(c, float) for c in twins]
+    shapes: list[TwinShape | None] = [
+        None if k in skip else TwinShape(float(np.linalg.norm(c - t, axis=1).max()))
+        for k, (c, t) in enumerate(zip(corners, twins, strict=True))
+    ]
+    for k, shape in enumerate(shapes):
+        if shape is None or shape.distance <= TWIN_SHAPE:
+            continue
+        others = [
+            (corners[j] - twins[j]).mean(axis=0)
+            for j, other in enumerate(shapes)
+            if j != k and other is not None and other.distance <= TWIN_SHAPE
+        ]
+        shape.flagged = True
+        shape.shift = np.mean(others, axis=0) if others else None
+        shape.suggestion = twins[k] + (shape.shift if others else 0.0)
+    return shapes
 
 
 def stored(image: Image.Image) -> tuple[Image.Image, float]:

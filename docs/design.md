@@ -495,12 +495,12 @@ format does not change.
 | the anchors' cross-check | a slot is flagged when the two maps' display edges differ by more than 4 px |
 | the final roll (step 4, #16) | the face band, radius 205 to 285 around c_t, high-passed, each row about its mean; 0.25 degree columns, shifts within ±20 degrees, a parabola at the peak; flagged when best by under 0.01 over any shift 3 degrees away, under 0.1, at the limit, or past the roll window |
 | a best roll at the window's edge (#30) | its 12 o'clock within 2 degrees of the window's bounds, inclusive (none on a whole turn); steps 3–4 also from the best peak more than 2 degrees inside, or upright; the higher step 4 correlation wins; flagged when the two final 12 o'clocks differ by more than 2 degrees |
-| twins (`--made-from`, #30) | screens paired left to right, at least two, each within 10 px (the source's stored pixels) of its twin's after a least-squares scale and shift; the source's frame and each slot's 12 o'clock taken; flagged when the final 12 o'clock is more than 2 degrees from the twin's |
+| twins (`--made-from`, #30) | screens paired left to right, at least two, each within 10 px (the source's stored pixels) of its twin's after a least-squares scale and shift; the source's frame and each slot's 12 o'clock taken; flagged when the final 12 o'clock is more than 2 degrees from the twin's, or when a corner lies more than 10 px (the stored image's) from the twin's (#43) |
 
 `register` reports, per slot: both ellipses' fits (points found, points kept, median residual),
 the roll (and whether it came from inside the window, past a best match at its edge, or from a
-twin), both correlations, a cross-check between the two anchors, and step 4's turn with its
-correlation. The cross-check is the
+twin), both correlations, a cross-check between the two anchors, step 4's turn with its
+correlation, and for a twin how far its corners lie from its twin's. The cross-check is the
 largest distance, in layout pixels, between the same point of the display's edge under steps 1–2's
 map and under step 3's map, before step 4's turn, over 720 points round the edge (point for
 point, not curve to curve; after the turn it would measure the turn, about 36 px on slots 1 and
@@ -563,8 +563,22 @@ degrees from its twin's is flagged. On the first collection's 3-watch layouts th
 within 0.2 degree of the twins' and the corners within 0.8 px of the committed ones, with no hand
 correction. On the five-watch ones the rolls stay within about 0.5 degree, but one slot came out
 skewed with its roll right and only "the bezel's marks fix the roll poorly" flagged: `5a-black`'s
-slot 4, up to 34 px from its twin's corners; it was taken from the twin by hand. The twin's roll
-check does not see a wrong shape.
+slot 4, up to 34 px from its twin's corners; it was taken from the twin by hand. The roll check
+does not see a wrong shape.
+
+So each slot's **corners** are also compared with its twin's slot's (#43), paired by number, left
+to right, the twin's carried into the stored image through the line-up and the frame: `register`
+reports the largest distance between a corner and its twin's, and flags a slot over 10 px. The
+flag offers the twin's corners as a `--slot` value, shifted by the mean offset, corner for corner,
+of the other slots within 10 px (by what the edit moved them), or as they are when none is; a slot
+given by hand is neither flagged nor counted. Registered again from the models' images, every
+black twin's good slots lie within 0.4 px of their twins' on the 3-watch layouts, and within 4.7 px
+on the five-watch ones (`5a-black` 2.8, 2.1, 2.9 and 4.7 px; `5b-black` up to 2.8; `5c-black` and
+`5d-black` up to 1.1), while `5a-black`'s skewed slot 4 lies 33.7 px from its twin's and
+`5c-black`'s slot 3, which the bezel's marks turn to their 20 degree limit, its 12 o'clock 19.3
+degrees from its twin's (flagged for that too), 60.1 px. 10 px is twice the farthest good slot and a third of the nearest bad one, and the most a
+screen may move for the image to count as a twin at all. On both, the offered corners lie within
+0.25 px of those committed by hand.
 
 ## Fill
 
@@ -708,7 +722,10 @@ and the layouts drawn from it are committed to this public repository and shippe
   and a twin 0.2% smaller: 1996), or whose frame would cut a screen (screens 5 px from the
   source's top, moved −9 and +9 px), which is registered on its own. A twin's roll is taken unsearched, and one 8 degrees off is turned back by step 4 and
   flagged. Through the command line, a taller black twin of a layout registered from a 3000x1500 image is stored with its
-  source's corners.
+  source's corners. A twin's slot whose corners lie up to 10 px from its twin's passes, with that
+  distance reported; one beyond is flagged, offered its twin's corners shifted by the mean offset of
+  the other slots within 10 px (by none, or by those not given by hand), and through the command
+  line (the source's slot moved 15 px) offered a `--slot` value that, given, is taken (#43).
 
 ## Approaches considered
 
