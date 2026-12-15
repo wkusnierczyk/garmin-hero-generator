@@ -173,7 +173,9 @@ twin's corners as a ready `--slot` value. **Look at the preview** before committ
 test card's green ring should sit evenly inside its bezel, with the arrow pointing to 12 o'clock. A
 slot that is off, or a screen it did not find, can be given by hand, its four corners read off the
 written `layout.png`, clockwise from the top left: `--slot 2=x1,y1,x2,y2,x3,y3,x4,y4`, numbered by
-its place from the left. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a
+its place from the left among the screens as found. Corners given by hand can move a watch past
+another, and the report then numbers the slots in their new order; a suggested `--slot` value keeps
+the number `--slot` gives the watch, and says so where the two differ. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a
 starting point, to edit by hand; `--force` keeps the notes and the date of the layout it replaces.
 
 ## Licence
