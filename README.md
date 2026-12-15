@@ -180,6 +180,18 @@ order. A suggested `--slot` value keeps the number `--slot` gives the watch, and
 two differ. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a starting point, to
 edit by hand; `--force` keeps the notes and the date of the layout it replaces.
 
+## About
+
+```text
+ghg --about
+
+garmin-hero-generator: store hero images for Garmin watch faces
+├─ version:    0.2.0
+├─ developer:  mailto:waclaw.kusnierczyk@gmail.com
+├─ source:     https://github.com/wkusnierczyk/garmin-hero-generator
+└─ licence:    MIT https://opensource.org/licenses/MIT
+```
+
 ## Licence
 
-MIT, layouts included.
+[MIT](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/LICENSE). Layouts included.
