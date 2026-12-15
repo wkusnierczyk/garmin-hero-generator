@@ -2,6 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/garmin-hero-generator)](https://pypi.org/project/garmin-hero-generator/)
 [![Python](https://img.shields.io/pypi/pyversions/garmin-hero-generator)](https://pypi.org/project/garmin-hero-generator/)
+[![CI](https://github.com/wkusnierczyk/garmin-hero-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wkusnierczyk/garmin-hero-generator/actions/workflows/ci.yml)
 
 ![The layout 5d-white filled by this tool with its test cards: five epix Pro watches in a row on white, the larger centre one facing forward and two smaller on each side turned slightly outwards, each screen a numbered grid with a green ring and an arrow to 12 o'clock, warped to its watch's angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/5d-white-test-cards.jpg)
 
