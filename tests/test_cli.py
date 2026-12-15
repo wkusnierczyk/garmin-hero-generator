@@ -1,4 +1,6 @@
+import re
 from importlib.metadata import version
+from pathlib import Path
 
 import pytest
 
@@ -30,6 +32,24 @@ def test_about(capsys):
         "├─ source:     https://github.com/wkusnierczyk/garmin-hero-generator",
         "└─ licence:    MIT https://opensource.org/licenses/MIT",
     ]
+
+
+def test_the_readme_shows_about_for_the_version_in_pyproject(capsys):
+    root = Path(__file__).resolve().parent.parent
+    readme, pyproject = root / "README.md", root / "pyproject.toml"
+    if not (readme.exists() and pyproject.exists()):
+        pytest.skip("not in a source tree")
+    declared = re.search(r'^version = "([^"]+)"', pyproject.read_text(), re.MULTILINE)
+    assert declared, "pyproject.toml has no version line"
+    block = re.search(r"```text\nghg --about\n\n(.*?)```", readme.read_text(), re.DOTALL)
+    assert block, "README.md has no About block"
+    with pytest.raises(SystemExit) as exc:
+        main(["--about"])
+    assert exc.value.code == 0
+    expected = capsys.readouterr().out.replace(
+        f"version:    {INSTALLED}", f"version:    {declared.group(1)}"
+    )
+    assert block.group(1) == expected
 
 
 def test_about_wins_over_a_command(capsys):

@@ -176,6 +176,18 @@ written `layout.png`, clockwise from the top left: `--slot 2=x1,y1,x2,y2,x3,y3,x
 its place from the left. `--roll` is from 0 to 170. Each slot's `note` in `layout.json` is a
 starting point, to edit by hand; `--force` keeps the notes and the date of the layout it replaces.
 
+## About
+
+```text
+ghg --about
+
+garmin-hero-generator: store hero images for Garmin watch faces
+├─ version:    0.2.0
+├─ developer:  mailto:waclaw.kusnierczyk@gmail.com
+├─ source:     https://github.com/wkusnierczyk/garmin-hero-generator
+└─ licence:    MIT https://opensource.org/licenses/MIT
+```
+
 ## Licence
 
-MIT, layouts included.
+[MIT](https://github.com/wkusnierczyk/garmin-hero-generator/blob/main/LICENSE). Layouts included.
