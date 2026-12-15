@@ -1,11 +1,17 @@
 # Garmin Hero Generator
 
+[![PyPI](https://img.shields.io/pypi/v/garmin-hero-generator)](https://pypi.org/project/garmin-hero-generator/)
+[![Python](https://img.shields.io/pypi/pyversions/garmin-hero-generator)](https://pypi.org/project/garmin-hero-generator/)
+[![CI](https://github.com/wkusnierczyk/garmin-hero-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wkusnierczyk/garmin-hero-generator/actions/workflows/ci.yml)
+
 ![The layout 5d-white filled by this tool with its test cards: five epix Pro watches in a row on white, the larger centre one facing forward and two smaller on each side turned slightly outwards, each screen a numbered grid with a green ring and an arrow to 12 o'clock, warped to its watch's angle](https://raw.githubusercontent.com/wkusnierczyk/garmin-hero-generator/main/docs/images/5d-white-test-cards.jpg)
 
 Store hero images for Garmin watch faces. An image model draws a few layouts of watches with
 blank screens, once; this tool fills a face's own captured frames into a layout's screens by a
-perspective warp, so the screens in the hero are the face's own pixels. The layouts and the
-prompts that made them live in the
+perspective warp, so the screens in the hero are the face's own pixels. It is on
+**[PyPI](https://pypi.org/project/garmin-hero-generator/)**:
+`uv tool install garmin-hero-generator`. The layouts come with the package; they and the prompts
+that made them are kept in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
 Above, the layout `5d-white` filled with the tool's test cards: on each screen the green ring sits
