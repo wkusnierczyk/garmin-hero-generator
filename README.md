@@ -186,7 +186,7 @@ edit by hand; `--force` keeps the notes and the date of the layout it replaces.
 ghg --about
 
 garmin-hero-generator: store hero images for Garmin watch faces
-├─ version:    0.2.0
+├─ version:    0.2.1
 ├─ developer:  mailto:waclaw.kusnierczyk@gmail.com
 ├─ source:     https://github.com/wkusnierczyk/garmin-hero-generator
 └─ licence:    MIT https://opensource.org/licenses/MIT
