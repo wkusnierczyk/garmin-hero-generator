@@ -518,19 +518,27 @@ def _report(k: int, slot, hand: bool, shape=None, twin_id: str = "") -> str:
     return text
 
 
-def _twin_warning(k: int, shape, twin_id: str, limit: float) -> str:
-    """A slot whose corners stray from its twin's, with its twin's corners as a ``--slot`` value."""
+def _twin_warning(k: int, address: int, shape, twin_id: str, limit: float) -> str:
+    """Slot ``k`` (by its place from the left) whose corners stray from its twin's, with its twin's
+    corners as a ``--slot`` value, numbered ``address``: as ``_arrange`` applies ``--slot``, by the
+    watches' order before any corners given by hand reorder them."""
     value = ",".join(f"{round(float(v), 2):g}" for v in shape.suggestion.ravel())
     if shape.shift is None:
         how = f"as they are (no other slot lies within {limit:g} px of its twin's)"
     else:
         dx, dy = shape.shift
         how = f"shifted by the other slots' mean offset ({dx:+.2f}, {dy:+.2f} px)"
-    return (
+    text = (
         f"slot {k}: its corners are up to {shape.distance:.1f} px from {twin_id}'s slot"
-        f" {shape.twin + 1} (over {limit:g}): check its preview, or take its twin's corners, {how}, with --slot"
-        f" {k}={value}"
+        f" {shape.twin + 1} (over {limit:g}): check its preview, or take its twin's corners,"
+        f" {how}, with --slot {address}={value}"
     )
+    if address != k:
+        text += (
+            f" (--slot {address}, not {k}: --slot numbers the watches as found, before the corners"
+            " given by hand reordered them)"
+        )
+    return text
 
 
 def _twin_shapes(reg, twin, source, corners: list, by_hand: list, scale: float) -> list:
@@ -705,6 +713,14 @@ def cmd_register(args: argparse.Namespace) -> int:
     layout = load_layout(target)
     write_preview(layout)
     shapes = _twin_shapes(reg, twin, source, corners, by_hand, scale)
+
+    def address(slot, k: int) -> int:
+        """The number --slot gives this watch: with every screen found, its place among them
+        before the corners given by hand were sorted in (``_arrange``); otherwise its place."""
+        if len(slots) == args.watches:
+            return next(i for i, other in enumerate(slots, 1) if other is slot)
+        return k
+
     twin_id = source.id if source is not None else ""
     for k, ((_, slot), hand_given, shape) in enumerate(zip(rows, by_hand, shapes), 1):
         print(_report(k, slot, hand_given, shape, twin_id))
@@ -713,7 +729,7 @@ def cmd_register(args: argparse.Namespace) -> int:
             for flag in slot.flags:
                 warn(f"slot {k}: {flag}")
         if shape is not None and shape.flagged:
-            warn(_twin_warning(k, shape, twin_id, reg.TWIN_SHAPE))
+            warn(_twin_warning(k, address(slot, k), shape, twin_id, reg.TWIN_SHAPE))
     for problem in check_layout(layout):
         warn(problem)
     print(f"wrote {target}; look at {layout.preview_path} before committing it")

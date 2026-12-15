@@ -573,20 +573,21 @@ x, one above the other, may sort either way in the two layouts (found by Codex o
 given by hand may renumber the slots. The pairing must be one to one; when two slots lie nearest the
 same twin's slot, or the counts differ, `register` says so and compares nothing. It reports, per
 slot, the largest distance between a corner and its twin's, and flags a slot over 10 px. The flag
-offers the twin's corners as a `--slot` value, numbered by the slot's own place, shifted by the mean
-offset, corner for corner, of the other slots that lie within 10 px of their twins' (by what the
-edit moved them), or as they are when none does; a slot given by hand is neither paired, flagged nor
-counted. (The shift leaves out the flagged slot's own screen's move, which the line-up allows up to
-10 px; on `5a` the screens moved up to 7.8 px.) Registered again from the models' images, every
-black twin's good slots lie within 0.4 px of their twins' on the 3-watch layouts, and within 4.7 px
-on the five-watch ones (`5a-black` 2.8, 2.1, 2.9 and 4.7 px; `5b-black` up to 2.8; `5c-black` and
-`5d-black` up to 1.1), while `5a-black`'s skewed slot 4 lies 33.7 px from its twin's and
-`5c-black`'s slot 3, which the bezel's marks turn to their 20 degree limit, its 12 o'clock 19.3
-degrees from its twin's (flagged for that too), 60.1 px. 10 px is twice the farthest good slot and a
-third of the nearest bad one, and the most a screen may move for the image to count as a twin at
-all. On both, the offered corners match, to 0.25 px, the hand fixes committed in #40, which were
-made the same way (the twin's corners shifted by the other screens' mean offset); they confirm the
-arithmetic, not the method.
+offers the twin's corners as a `--slot` value, numbered as `--slot` addresses its watch (by the
+order the watches were found in, before corners given by hand reorder the slots, and the warning
+says so when the two differ; found by Codex on #48), shifted by the mean offset, corner for corner,
+of the other slots that lie within 10 px of their twins' (by what the edit moved them), or as they
+are when none does; a slot given by hand is neither paired, flagged nor counted. (The shift leaves
+out the flagged slot's own screen's move, which the line-up allows up to 10 px; on `5a` the screens
+moved up to 7.8 px.) Registered again from the models' images, every black twin's good slots lie
+within 0.4 px of their twins' on the 3-watch layouts, and within 4.7 px on the five-watch ones
+(`5a-black` 2.8, 2.1, 2.9 and 4.7 px; `5b-black` up to 2.8; `5c-black` and `5d-black` up to 1.1),
+while `5a-black`'s skewed slot 4 lies 33.7 px from its twin's and `5c-black`'s slot 3, which the
+bezel's marks turn to their 20 degree limit, its 12 o'clock 19.3 degrees from its twin's (flagged
+for that too), 60.1 px. 10 px is twice the farthest good slot and a third of the nearest bad one,
+and the most a screen may move for the image to count as a twin at all. On both, the offered corners
+match, to 0.25 px, the hand fixes committed in #40, which were made the same way (the twin's corners
+shifted by the other screens' mean offset); they confirm the arithmetic, not the method.
 
 ## Fill
 
@@ -732,12 +733,14 @@ and the layouts drawn from it are committed to this public repository and shippe
   flagged. Through the command line, a taller black twin of a layout registered from a 3000x1500 image is stored with its
   source's corners. A twin's slot whose corners lie up to 10 px from its twin's passes, with that
   distance reported; one beyond is flagged, offered its twin's corners shifted by the mean offset of
-  the other slots within 10 px (by none, or by those not given by hand), and through the command line
-  (the source's slot moved 15 px) offered a `--slot` value that, given, is taken (#43). Slots are
-  paired with their twin's by position: two watches one above the other, at nearly the same x and in
-  the other order in the twin, pair crosswise, and corners given by hand that renumber the slots leave
-  the watch now numbered 1 paired with its twin's slot 2; slots that do not pair one to one (two
-  nearest the same twin's slot, or the counts differing) are not compared (#48).
+  the other slots within 10 px (by none, or by those not given by hand), and through the command
+  line (the source's slot moved 15 px) offered a `--slot` value that, given, is taken (#43). Slots
+  are paired with their twin's by position: two watches one above the other, at nearly the same x
+  and in the other order in the twin, pair crosswise, and corners given by hand that renumber the
+  slots leave the watch now numbered 1 paired with its twin's slot 2; slots that do not pair one to
+  one (two nearest the same twin's slot, or the counts differing) are not compared (#48). A flagged
+  slot renumbered so by corners given by hand is offered a `--slot` value numbered as `--slot`
+  addresses its watch, which, given back, fixes that watch and leaves the hand-placed one alone.
 
 ## Approaches considered
 

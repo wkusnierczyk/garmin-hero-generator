@@ -372,3 +372,41 @@ def test_register_twin_paired_when_hand_slot_renumbers(large, tmp_path, capsys):
     distance = float(line.split("corners up to ")[1].split(" px")[0])
     assert line.endswith("from 2t-white's slot 2") and distance < 1
     assert "slot 2: corners given by hand" in out
+
+
+def test_register_twin_suggestion_addresses_the_watch(large, tmp_path, capsys):
+    """With corners given by hand that renumber the slots, a flagged slot's suggestion is numbered
+    as --slot addresses its watch (the order found), not by its new place, so that passing it back
+    fixes that watch and leaves the hand-placed one alone (Codex, PR #48). Watch 1 is placed far
+    right by hand, so watch 2 becomes slot 1; its twin's slot is moved 15 px, so it is flagged."""
+    from synth import make_affine
+
+    image, prompt, layouts, _ = large
+    assert run(image, prompt, layouts) == 0
+    path = layouts / "2t-white" / "layout.json"
+    data = json.loads(path.read_text())
+    moved = [[round(x + 15, 2), y] for x, y in data["slots"][1]["corners"]]
+    data["slots"][1]["corners"] = moved
+    path.write_text(json.dumps(data))
+    truths = [make_affine(DEVICE, (1050, 860), 1.2, -5), make_affine(DEVICE, (1950, 840), 1.3, 8)]
+    black = tmp_path / "black.png"
+    synth_layout(DEVICE, truths, size=(3000, 1800), background="#000000").save(black)
+    capsys.readouterr()
+    far_right = "1700,360,1900,360,1900,560,1700,560"
+    args = ["--made-from", "2t-white", "--slot", f"1={far_right}"]
+    assert run(black, prompt, layouts, *args, layout_id="2t-black") == 0
+    err = capsys.readouterr().err
+    assert "slot 1: its corners are up to 15." in err and "from 2t-white's slot 2" in err
+    assert "--slot 2, not 1" in err and "--slot 1=" not in err
+    value = err.split("--slot 2=")[1].split()[0]
+    args += ["--slot", f"2={value}", "--force"]
+    assert run(black, prompt, layouts, *args, layout_id="2t-black") == 0
+    out, err = capsys.readouterr()
+    assert "corners are up to" not in err
+    assert out.count("corners given by hand") == 2
+    layout = load_layout(layouts / "2t-black")
+    suggested = [float(v) for v in value.split(",")]
+    assert [list(c) for c in layout.slots[0].corners] == [
+        suggested[i : i + 2] for i in (0, 2, 4, 6)
+    ]
+    assert layout.slots[1].corners[0] == (1700, 360)
