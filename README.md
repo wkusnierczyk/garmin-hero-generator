@@ -9,7 +9,8 @@ Store hero images for Garmin watch faces. An image model draws a few layouts of 
 blank screens, once; this tool fills a face's own captured frames into a layout's screens by a
 perspective warp, so the screens in the hero are the face's own pixels. It is on
 **[PyPI](https://pypi.org/project/garmin-hero-generator/)**:
-`uv tool install garmin-hero-generator`. The layouts and the prompts that made them live in the
+`uv tool install garmin-hero-generator`. The layouts come with the package; they and the prompts
+that made them are kept in the
 [GitHub repository](https://github.com/wkusnierczyk/garmin-hero-generator).
 
 Above, the layout `5d-white` filled with the tool's test cards: on each screen the green ring sits
