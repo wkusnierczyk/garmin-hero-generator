@@ -480,9 +480,85 @@ def test_match_twin_frames_as_the_source():
         expected = truth.apply([DEVICE.display_centre])[0] - (30, 100)
         assert np.abs(centre - expected).max() < 1
         assert abs(twelve - reg.slot_twelve(c)[1]) < 1e-6
+    for truth, c in zip(moved, corners, strict=True):
+        expected = true_corners(DEVICE, truth) - (30, 100)
+        assert np.abs(twin.in_frame(c) - expected).max() < 1
     slots = reg.register_image(framed, DEVICE, 2, 15, (0, 0, 0), content, seeds=twin.seeds())
     for slot, c in zip(slots, corners, strict=True):
         assert np.abs(np.array(slot.corners) / 1.5 - c).max() < 1
+
+
+SQUARE = np.array([[0, 0], [100, 0], [100, 100], [0, 100]], float)
+
+
+def _slots(offsets, skewed=None, skew=(0, 0)):
+    """Three twin slots 300 px apart and the image's, each moved by its offset; ``skewed``'s
+    third corner moved by ``skew`` more."""
+    twins = [SQUARE + (300 * k, 0) for k in range(3)]
+    corners = [t + o for t, o in zip(twins, offsets, strict=True)]
+    if skewed is not None:
+        corners[skewed] = corners[skewed].copy()
+        corners[skewed][2] += skew
+    return corners, twins
+
+
+def test_twin_shapes_within():
+    """Slots within ``TWIN_SHAPE`` of their twins' (an edit that moved them a little) pass, each
+    with its largest corner distance (#43)."""
+    corners, twins = _slots([(3, 4), (-6, 0), (0, 0)], skewed=2, skew=(10, 0))
+    shapes = reg.compare_twins(corners, twins)
+    assert [round(s.distance, 6) for s in shapes] == [5, 6, 10]
+    assert [s.twin for s in shapes] == [0, 1, 2]
+    assert not any(s.flagged or s.suggestion is not None for s in shapes)
+
+
+def test_twin_shape_beyond():
+    """A slot whose corner strays more than ``TWIN_SHAPE`` from its twin's is flagged, and offered
+    its twin's corners shifted by the mean offset of the other slots (#43)."""
+    corners, twins = _slots([(1, 2), (3, 0), (2, 1)], skewed=1, skew=(30, -40))
+    first, second, third = reg.compare_twins(corners, twins)
+    assert not first.flagged and not third.flagged
+    assert second.flagged and abs(second.distance - np.hypot(33, -40)) < 1e-9
+    assert np.allclose(second.shift, (1.5, 1.5))
+    assert np.allclose(second.suggestion, twins[1] + (1.5, 1.5))
+
+
+def test_twin_shape_shift_skips_strays_and_hand_slots():
+    """The shift is taken only from slots within ``TWIN_SHAPE`` and not given by hand; with none,
+    the twin's corners are offered as they are (#43)."""
+    corners, twins = _slots([(2, 0), (0, 0), (20, 0)])
+    first, second, third = reg.compare_twins(corners, twins, skip={0})
+    assert first is None and not second.flagged
+    assert third.flagged and np.allclose(third.shift, (0, 0))
+    assert np.allclose(third.suggestion, twins[2])
+    corners, twins = _slots([(20, 0), (0, 0), (0, 30)])
+    first, second, third = reg.compare_twins(corners, twins, skip={1})
+    assert first.flagged and third.flagged and first.shift is None and third.shift is None
+    assert np.allclose(first.suggestion, twins[0]) and np.allclose(third.suggestion, twins[2])
+
+
+def test_twins_paired_by_position():
+    """Two watches one above the other, at nearly the same x, may sort either way in the two
+    layouts: each slot is paired with the twin's slot nearest it, not the one with its number, and
+    its suggestion is numbered by its own place (Codex and Claude, PR #48)."""
+    upper, lower = SQUARE + (950, 100), SQUARE + (951, 400)
+    corners = [upper + (1, 1), lower + (40, 0)]
+    first, second = reg.compare_twins(corners, [lower, upper])
+    assert first.twin == 1 and not first.flagged and abs(first.distance - np.sqrt(2)) < 1e-9
+    assert second.twin == 0 and second.flagged and np.allclose(second.suggestion, lower + (1, 1))
+
+
+def test_twins_not_paired():
+    """Slots that do not pair one to one with the twin's are not compared, and say why."""
+    corners, twins = _slots([(0, 0), (0, 0), (0, 0)])
+    with pytest.raises(reg.NotPaired, match="it has 2 slots, this layout 3"):
+        reg.compare_twins(corners, twins[:2])
+    crowded = [corners[0], corners[0] + (20, 0), corners[2]]
+    with pytest.raises(reg.NotPaired, match="slots 1 and 2 both lie nearest its slot 1"):
+        reg.compare_twins(crowded, twins)
+    # a slot given by hand is not paired, so it crowds no other
+    shapes = reg.compare_twins(crowded, twins, skip={1})
+    assert shapes[1] is None and [shapes[0].twin, shapes[2].twin] == [0, 2]
 
 
 def test_normalise_frame_pads():

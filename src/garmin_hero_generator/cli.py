@@ -484,7 +484,7 @@ def _area(corners) -> float:
     return 0.5 * abs(sum(xs[i] * ys[i - 1] - xs[i - 1] * ys[i] for i in range(4)))
 
 
-def _report(k: int, slot, hand: bool) -> str:
+def _report(k: int, slot, hand: bool, shape=None, twin_id: str = "") -> str:
     if hand:
         return f"slot {k}: corners given by hand"
     disc, roll, tick = slot.disc, slot.roll, slot.tick
@@ -507,10 +507,51 @@ def _report(k: int, slot, hand: bool) -> str:
             f" the anchors agree to {slot.cross_check:.2f} px"
         )
     turn = slot.turn
-    return (
+    text = (
         f"{text}; turned {turn.degrees:+.2f}° by the bezel's marks (correlation {turn.ncc:.3f},"
         f" best by {turn.gap:.3f})"
     )
+    if shape is not None:
+        text = (
+            f"{text}; corners up to {shape.distance:.1f} px from {twin_id}'s slot {shape.twin + 1}"
+        )
+    return text
+
+
+def _twin_warning(k: int, address: int, shape, twin_id: str, limit: float) -> str:
+    """Slot ``k`` (by its place from the left) whose corners stray from its twin's, with its twin's
+    corners as a ``--slot`` value, numbered ``address``: as ``_arrange`` applies ``--slot``, by the
+    watches' order before any corners given by hand reorder them."""
+    value = ",".join(f"{round(float(v), 2):g}" for v in shape.suggestion.ravel())
+    if shape.shift is None:
+        how = f"as they are (no other slot lies within {limit:g} px of its twin's)"
+    else:
+        dx, dy = shape.shift
+        how = f"shifted by the other slots' mean offset ({dx:+.2f}, {dy:+.2f} px)"
+    text = (
+        f"slot {k}: its corners are up to {shape.distance:.1f} px from {twin_id}'s slot"
+        f" {shape.twin + 1} (over {limit:g}): check its preview, or take its twin's corners,"
+        f" {how}, with --slot {address}={value}"
+    )
+    if address != k:
+        text += (
+            f" (--slot {address}, not {k}: --slot numbers the watches as found, before the corners"
+            " given by hand reordered them)"
+        )
+    return text
+
+
+def _twin_shapes(reg, twin, source, corners: list, by_hand: list, scale: float) -> list:
+    """Each slot's corners against its twin's, both in the stored image, or Nones when the image
+    was not lined up with its source, or (saying so) its slots do not pair up with the source's."""
+    if twin is None:
+        return [None] * len(corners)
+    twins = [twin.in_frame(slot.corners) * scale for slot in source.slots]
+    try:
+        return reg.compare_twins(corners, twins, {k for k, hand in enumerate(by_hand) if hand})
+    except reg.NotPaired as error:
+        note(f"corners not compared with {source.id}'s: {error}")
+        return [None] * len(corners)
 
 
 MAX_ROLL = 170.0  # so that the searched window, 10 more, stays within a half turn
@@ -671,12 +712,24 @@ def cmd_register(args: argparse.Namespace) -> int:
         raise GhgError(f"cannot write {target} ({error})") from None
     layout = load_layout(target)
     write_preview(layout)
-    for k, ((_, slot), hand_given) in enumerate(zip(rows, by_hand), 1):
-        print(_report(k, slot, hand_given))
-    for k, ((_, slot), hand_given) in enumerate(zip(rows, by_hand), 1):
+    shapes = _twin_shapes(reg, twin, source, corners, by_hand, scale)
+
+    def address(slot, k: int) -> int:
+        """The number --slot gives this watch: with every screen found, its place among them
+        before the corners given by hand were sorted in (``_arrange``); otherwise its place."""
+        if len(slots) == args.watches:
+            return next(i for i, other in enumerate(slots, 1) if other is slot)
+        return k
+
+    twin_id = source.id if source is not None else ""
+    for k, ((_, slot), hand_given, shape) in enumerate(zip(rows, by_hand, shapes), 1):
+        print(_report(k, slot, hand_given, shape, twin_id))
+    for k, ((_, slot), hand_given, shape) in enumerate(zip(rows, by_hand, shapes), 1):
         if not hand_given:
             for flag in slot.flags:
                 warn(f"slot {k}: {flag}")
+        if shape is not None and shape.flagged:
+            warn(_twin_warning(k, address(slot, k), shape, twin_id, reg.TWIN_SHAPE))
     for problem in check_layout(layout):
         warn(problem)
     print(f"wrote {target}; look at {layout.preview_path} before committing it")
